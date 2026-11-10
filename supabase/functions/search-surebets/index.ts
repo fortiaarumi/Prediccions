@@ -52,6 +52,8 @@ serve(async (req: Request) => {
     return new Response("ok", { headers: CORS_HEADERS });
   }
 
+  let currentSessionId: string | null = null;
+
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -106,48 +108,74 @@ serve(async (req: Request) => {
       );
     }
 
+    // Llegir paràmetres opcionals del cos (JSON)
+    let body: any = {};
+    if (req.method === "POST") {
+      try {
+        body = await req.json();
+      } catch (_e) {
+        body = {};
+      }
+    }
+
+    const forceRefresh = Boolean(body?.force_refresh);
+    const windowHours = Number(body?.window_hours) > 0 ? Number(body?.window_hours) : 120;
+    const requestedCompetition = body?.competition_id ? String(body?.competition_id).toUpperCase() : null;
+    // Protecció infranquejable: límit rígid absolut de com a màxim 3 crèdits
+    const maxCreditsCap = Math.max(1, Math.min(Number(body?.max_credits ?? 3), 3));
+
     // 2. Comprovar si hi ha una cerca recent completada (< 15 minuts)
-    const { data: recentSessions } = await supabase
-      .from("surebet_sessions")
-      .select("id, status, created_at, summary")
-      .in("status", ["COMPLETED"])
-      .order("created_at", { ascending: false })
-      .limit(1);
+    if (!forceRefresh) {
+      const { data: recentSessions } = await supabase
+        .from("surebet_sessions")
+        .select("id, status, created_at, summary")
+        .in("status", ["COMPLETED"])
+        .order("created_at", { ascending: false })
+        .limit(1);
 
-    const now = new Date();
-    if (recentSessions && recentSessions.length > 0) {
-      const lastSession = recentSessions[0];
-      const lastCreated = new Date(lastSession.created_at);
-      const ageSeconds = (now.getTime() - lastCreated.getTime()) / 1000;
+      const now = new Date();
+      if (recentSessions && recentSessions.length > 0) {
+        const lastSession = recentSessions[0];
+        const lastCreated = new Date(lastSession.created_at);
+        const ageSeconds = (now.getTime() - lastCreated.getTime()) / 1000;
 
-      // Reutilització automàtica dins de la finestra de 15 minuts (900s)
-      if (ageSeconds < 900) {
-        const { data: activeOpps } = await supabase
-          .from("v_active_surebets_v3")
-          .select("*")
-          .limit(100);
+        // Reutilització automàtica dins de la finestra de 15 minuts (900s)
+        if (ageSeconds < 900) {
+          const { data: activeOpps } = await supabase
+            .from("v_active_surebets_v3")
+            .select("*")
+            .limit(100);
 
-        return new Response(
-          JSON.stringify({
-            status: "CACHED_REUSE",
-            message: `S'han reutilitzat les dades de la cerca recent (fa ${Math.round(ageSeconds)}s). Zero crèdits consumits.`,
-            session_id: lastSession.id,
-            credits_spent: 0,
-            age_seconds: Math.round(ageSeconds),
-            opportunities: activeOpps || [],
-            summary: lastSession.summary,
-          }),
-          { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
-        );
+          return new Response(
+            JSON.stringify({
+              status: "CACHED_REUSE",
+              message: `S'han reutilitzat les dades de la cerca recent (fa ${Math.round(ageSeconds)}s). Zero crèdits consumits.`,
+              session_id: lastSession.id,
+              credits_spent: 0,
+              age_seconds: Math.round(ageSeconds),
+              opportunities: activeOpps || [],
+              summary: lastSession.summary,
+            }),
+            { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+          );
+        }
       }
     }
 
     // 3. Inspecció gratuïta del calendari (/events a 0 crèdits)
+    const now = new Date();
     const activeLeagues: Record<string, string> = {};
     const emptyLeagues: string[] = [];
     const upcomingEvents: any[] = [];
 
-    for (const [compId, sportKey] of Object.entries(CANONICAL_LEAGUES)) {
+    const leaguesToScan: Record<string, string> = {};
+    if (requestedCompetition && CANONICAL_LEAGUES[requestedCompetition]) {
+      leaguesToScan[requestedCompetition] = CANONICAL_LEAGUES[requestedCompetition];
+    } else {
+      Object.assign(leaguesToScan, CANONICAL_LEAGUES);
+    }
+
+    for (const [compId, sportKey] of Object.entries(leaguesToScan)) {
       try {
         const evUrl = `https://api.the-odds-api.com/v4/sports/${sportKey}/events?apiKey=${theOddsApiKey}&dateFormat=iso`;
         const resp = await fetch(evUrl);
@@ -159,7 +187,7 @@ serve(async (req: Request) => {
           for (const ev of events) {
             const commence = new Date(ev.commence_time);
             const hoursLeft = (commence.getTime() - now.getTime()) / (1000 * 3600);
-            if (hoursLeft > 0 && hoursLeft <= 72) {
+            if (hoursLeft > 0 && hoursLeft <= windowHours) {
               hasUpcoming = true;
               upcomingEvents.push({ ...ev, competition_id: compId, sport_key: sportKey });
             }
@@ -175,12 +203,12 @@ serve(async (req: Request) => {
       }
     }
 
-    // Si cap lliga té partits en 72h: 0 crèdits gastats
+    // Si cap lliga té partits en la finestra temporal: 0 crèdits gastats
     if (Object.keys(activeLeagues).length === 0) {
       return new Response(
         JSON.stringify({
           status: "NO_UPCOMING_MATCHES",
-          message: "No hi ha partits pròxims en les pròximes 72 hores a cap de les 7 lligues.",
+          message: `No hi ha partits pròxims en les pròximes ${windowHours} hores a les lligues seleccionades.`,
           credits_spent: 0,
           active_leagues: [],
           empty_leagues: emptyLeagues,
@@ -204,12 +232,12 @@ serve(async (req: Request) => {
     const creditsConsumed = budgetData?.credits_consumed ?? 0;
     const remainingOper = Math.max(0, (budgetData?.api_reported_remaining ?? (operationalLimit - creditsConsumed)) - safetyReserve);
 
-    const activeCount = Object.keys(activeLeagues).length;
-    if (remainingOper < activeCount) {
+    const targetCreditCount = Math.min(Object.keys(activeLeagues).length, maxCreditsCap);
+    if (remainingOper < targetCreditCount) {
       return new Response(
         JSON.stringify({
           status: "BUDGET_EXHAUSTED",
-          message: `Pressupost operatiu de The Odds API exhaurit (${remainingOper} restants, requerits ${activeCount}). Reserva de seguretat protegida.`,
+          message: `Pressupost operatiu de The Odds API exhaurit (${remainingOper} restants, requerits ${targetCreditCount}). Reserva de seguretat protegida.`,
           credits_spent: 0
         }),
         { status: 403, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
@@ -238,6 +266,7 @@ serve(async (req: Request) => {
 
     // 5. Crear sessió de cerca de manera atòmica
     const sessionId = crypto.randomUUID();
+    let currentSessionId: string | null = sessionId;
     const { error: insertErr } = await supabase.from("surebet_sessions").insert({
       id: sessionId,
       created_by: user.id,
@@ -266,6 +295,9 @@ serve(async (req: Request) => {
     let headerLastCost: number | null = null;
 
     for (const [compId, sportKey] of Object.entries(activeLeagues)) {
+      if (creditsSpent >= maxCreditsCap) {
+        break; // Protecció infranquejable: mai superar el límit rígid de crèdits autoritzat
+      }
       try {
         const oddsUrl = `https://api.the-odds-api.com/v4/sports/${sportKey}/odds?apiKey=${theOddsApiKey}&regions=eu&markets=h2h&dateFormat=iso&oddsFormat=decimal`;
         const resp = await fetch(oddsUrl);
@@ -367,10 +399,21 @@ serve(async (req: Request) => {
     }
 
     // 9. Persistència de snapshot i oportunitats
+    // Obtenir agent actiu per satisfer la clau forana i integritat referencial
+    const { data: defaultAgent } = await supabase
+      .from("daemon_agents")
+      .select("id")
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+
+    const snapshotAgentId = defaultAgent?.id || "f5d6101a-1545-406c-a869-28fe483ac6cd";
+
     const snapshotId = crypto.randomUUID();
     await supabase.from("surebet_snapshots").insert({
       id: snapshotId,
       session_id: sessionId,
+      agent_id: snapshotAgentId,
       market_type: "1X2_AND_DC",
       match_id: `multi_${Object.keys(activeLeagues).join("_")}`,
       odds_age_seconds: 10,
@@ -433,8 +476,19 @@ serve(async (req: Request) => {
     );
 
   } catch (err) {
+    if (currentSessionId) {
+      try {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+        const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+        const supabase = createClient(supabaseUrl, supabaseServiceKey);
+        await supabase.from("surebet_sessions").update({
+          status: "FAILED",
+          error_message: String(err?.message || err)
+        }).eq("id", currentSessionId);
+      } catch (_ignore) {}
+    }
     return new Response(
-      JSON.stringify({ error: `Error intern a l'Edge Function: ${err.message || err}` }),
+      JSON.stringify({ error: `Error intern a l'Edge Function: ${err?.message || err}` }),
       { status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
     );
   }
