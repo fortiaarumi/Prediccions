@@ -542,7 +542,34 @@ function isDevBridgeExplicitlyEnabled() {
 function setupSurebetAgentControls() {
   const btnStart = document.getElementById('btn-start-surebet-search');
   const btnStop = document.getElementById('btn-stop-surebet-search');
+  const deviceSelect = document.getElementById('surebet-device-select');
   const durationSelect = document.getElementById('surebet-duration-select');
+  const activeDeviceLabel = document.getElementById('surebet-active-device-label');
+  let _knownDaemonDevices = [];
+
+  function updateContinuousOptionAvailability() {
+    const contOpt = document.getElementById('surebet-duration-continuous-opt');
+    if (!contOpt || !deviceSelect) return;
+    const selId = deviceSelect.value;
+    const online = _knownDaemonDevices.filter(d => d._online && d.remote_control_enabled !== false);
+    let allowCont = false;
+    if (selId) {
+      const dev = _knownDaemonDevices.find(d => d.id === selId);
+      allowCont = Boolean(dev && dev.allow_continuous);
+    } else {
+      allowCont = online.some(d => d.allow_continuous);
+    }
+    contOpt.disabled = !allowCont;
+    contOpt.textContent = allowCont
+      ? '∞ Continu (fins aturada manual)'
+      : '∞ Continu (requereix SUREBET_ALLOW_CONTINUOUS=true al PC)';
+    if (!allowCont && durationSelect && durationSelect.value === '0') {
+      durationSelect.value = '600';
+    }
+  }
+  if (deviceSelect) {
+    deviceSelect.addEventListener('change', updateContinuousOptionAvailability);
+  }
   const stateVal = document.getElementById('surebet-job-state');
   const timerVal = document.getElementById('surebet-job-timer');
   const oppsVal = document.getElementById('surebet-job-opps');
@@ -707,7 +734,7 @@ function setupSurebetAgentControls() {
       }
 
       try {
-        const sbUrl = `${window.SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/daemon_agents?select=agent_name,is_active,last_heartbeat&order=last_heartbeat.desc.nullslast&limit=1`;
+        const sbUrl = `${window.SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/daemon_agents?select=id,agent_name,display_name,device_id,is_active,last_heartbeat,monitor_version,device_status,remote_control_enabled,allow_continuous,active_session_id&order=last_heartbeat.desc.nullslast`;
         const headers = {
           'apikey': window.SUPABASE_CONFIG.publishableKey,
           'Content-Type': 'application/json',
@@ -717,13 +744,49 @@ function setupSurebetAgentControls() {
         if (resp.ok) {
           const data = await resp.json();
           if (data && data.length > 0) {
-            const agent = data[0];
-            const lastHb = agent.last_heartbeat ? new Date(agent.last_heartbeat).getTime() : 0;
-            const ageSec = Math.max(0, (Date.now() - lastHb) / 1000);
-            if (agent.is_active && ageSec <= 90) {
+            _knownDaemonDevices = data.map(d => {
+              const lastHb = d.last_heartbeat ? new Date(d.last_heartbeat).getTime() : 0;
+              const ageSec = Math.max(0, (Date.now() - lastHb) / 1000);
+              const isOnline = Boolean(d.is_active && lastHb > 0 && ageSec <= 90);
+              return { ...d, _ageSec: ageSec, _online: isOnline };
+            });
+
+            if (deviceSelect) {
+              const prevVal = deviceSelect.value;
+              deviceSelect.innerHTML = '<option value="">Automàtic (qualsevol disponible)</option>';
+              _knownDaemonDevices.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.id;
+                const name = d.display_name || d.agent_name || d.device_id || 'PC';
+                let stTag = '🔴 Offline';
+                if (d._online) {
+                  if (d.remote_control_enabled === false) stTag = '⛔ Control remot desactivat';
+                  else if (d.device_status === 'BUSY' || d.active_session_id) stTag = '🟡 Ocupat';
+                  else stTag = '🟢 Disponible';
+                }
+                const ver = d.monitor_version ? ` v${d.monitor_version}` : '';
+                opt.textContent = `${name}${ver} · ${stTag}`;
+                deviceSelect.appendChild(opt);
+              });
+              if (prevVal && _knownDaemonDevices.some(d => d.id === prevVal)) {
+                deviceSelect.value = prevVal;
+              }
+              updateContinuousOptionAvailability();
+            }
+
+            const onlineReady = _knownDaemonDevices.filter(d => d._online && d.remote_control_enabled !== false);
+            const runningDev = _knownDaemonDevices.find(d => d._online && (d.device_status === 'BUSY' || d.active_session_id));
+            if (activeDeviceLabel) {
+              activeDeviceLabel.textContent = runningDev
+                ? `${runningDev.display_name || runningDev.agent_name}`
+                : (onlineReady[0] ? `${onlineReady[0].display_name || onlineReady[0].agent_name} (en repòs)` : 'Cap');
+            }
+
+            if (onlineReady.length > 0) {
               syncSurebetMonitorFromSupabase();
               isAgentOnline = true;
-              if (agentBadgeText) agentBadgeText.textContent = `PC Windows: 🟢 En línia (${agent.agent_name} · fa ${Math.round(ageSec)}s)`;
+              const names = onlineReady.map(d => d.display_name || d.agent_name).join(', ');
+              if (agentBadgeText) agentBadgeText.textContent = `Agents: 🟢 ${onlineReady.length} en línia (${names})`;
               if (pulseDot) {
                 pulseDot.style.background = '#34d399';
                 pulseDot.style.boxShadow = '0 0 8px #34d399';
@@ -734,8 +797,9 @@ function setupSurebetAgentControls() {
               return;
             } else {
               isAgentOnline = false;
-              const ageStr = ageSec > 3600 ? `${Math.round(ageSec / 3600)}h` : `${Math.round(ageSec)}s`;
-              if (agentBadgeText) agentBadgeText.textContent = `PC Windows: 🔴 Desconnectat (Últim batec fa ${ageStr})`;
+              const newest = _knownDaemonDevices[0];
+              const ageStr = newest._ageSec > 3600 ? `${Math.round(newest._ageSec / 3600)}h` : `${Math.round(newest._ageSec)}s`;
+              if (agentBadgeText) agentBadgeText.textContent = `Agents: 🔴 Cap disponible (últim fa ${ageStr})`;
               if (pulseDot) {
                 pulseDot.style.background = '#ef4444';
                 pulseDot.style.boxShadow = 'none';
@@ -1096,13 +1160,15 @@ function setupSurebetAgentControls() {
     }
 
     const duration = parseInt(durationSelect ? durationSelect.value : '120', 10);
-    const durationMins = Math.round(duration / 60);
+    const isContinuous = duration === 0;
+    const durationMins = isContinuous ? 0 : Math.round(duration / 60);
+    const selectedAgentId = (deviceSelect && deviceSelect.value) ? deviceSelect.value : null;
 
     try {
       let sessionData;
       if (window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.url && window.SUPABASE_CONFIG.userJwt) {
-        // Mode Supabase remot: crida a l'RPC protegida create_search_session
-        const rpcUrl = `${window.SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/rpc/create_search_session`;
+        // Mode Supabase remot multidispositiu: crida a create_search_session_v2
+        const rpcUrl = `${window.SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/rpc/create_search_session_v2`;
         const rpcHeaders = {
           'apikey': window.SUPABASE_CONFIG.publishableKey,
           'Content-Type': 'application/json',
@@ -1112,7 +1178,11 @@ function setupSurebetAgentControls() {
         const rpcResp = await fetch(rpcUrl, {
           method: 'POST',
           headers: rpcHeaders,
-          body: JSON.stringify({ p_duration_seconds: duration })
+          body: JSON.stringify({
+            p_duration_seconds: duration,
+            p_target_agent_id: selectedAgentId,
+            p_is_continuous: isContinuous
+          })
         });
 
         if (!rpcResp.ok) {
@@ -1149,7 +1219,8 @@ function setupSurebetAgentControls() {
       };
 
       updateJobUI(_activeSurebetSession);
-      showToast(`Cerca de Surebets iniciada (${durationMins} min) a Supabase`, 'success');
+      const durLabel = isContinuous ? 'Mode continu' : `${durationMins} min`;
+      showToast(`Cerca de Surebets iniciada (${durLabel}) a Supabase`, 'success');
 
       // Iniciar temporitzador i sondeig centralitzat
       startSessionTracking();
@@ -3369,10 +3440,23 @@ async function syncSurebetMonitorFromSupabase() {
     'Authorization': `Bearer ${window.SUPABASE_CONFIG.userJwt}`
   };
   try {
-    const [stResp, vResp] = await Promise.all([
+    const [stResp, vResp, qResp] = await Promise.all([
       fetch(`${base}/rest/v1/surebet_monitor_state?select=*&order=updated_at.desc&limit=1`, { headers, cache: 'no-store' }),
-      fetch(`${base}/rest/v1/v_active_surebets?select=*`, { headers, cache: 'no-store' })
+      fetch(`${base}/rest/v1/v_active_surebets?select=*`, { headers, cache: 'no-store' }),
+      fetch(`${base}/rest/v1/moviodds_global_quota?select=*&limit=1`, { headers, cache: 'no-store' })
     ]);
+    if (qResp.ok) {
+      const qRows = await qResp.json();
+      const quotaBadge = document.getElementById('moviodds-quota-status-text');
+      if (quotaBadge && qRows && qRows.length > 0) {
+        const gq = qRows[0];
+        const gUsed = (gq.internal_used || 0) + (gq.external_used || 0);
+        const gStop = gq.preventive_global_stop || 480;
+        const verif = gq.shared_quota_verified ? 'verificada' : 'estimada';
+        const stateTag = gq.queries_enabled ? '' : ' · ATURADA';
+        quotaBadge.textContent = `Bet365 (MoviOdds): ${gUsed}/${gStop} crèdits (${verif}${stateTag})`;
+      }
+    }
     if (stResp.ok) {
       const stRows = await stResp.json();
       if (stRows && stRows.length > 0 && appData && appData.arbitrage) {
