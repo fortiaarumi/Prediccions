@@ -32,7 +32,16 @@ ALTER TABLE daemon_agents ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS daemon_agents_select_authenticated ON daemon_agents;
 CREATE POLICY daemon_agents_select_authenticated ON daemon_agents
     FOR SELECT TO authenticated
-    USING (true);
+    USING (
+        EXISTS (
+            SELECT 1 FROM app_users
+            WHERE user_id = auth.uid()
+              AND is_active = true
+              AND role IN ('admin', 'operator', 'viewer', 'agent')
+        )
+    );
+REVOKE ALL ON daemon_agents FROM anon, PUBLIC;
+GRANT SELECT ON daemon_agents TO authenticated;
 
 -- Ampliar durades a surebet_sessions (0 = mode continu, o 60..86400s fins a 24h) + dispositiu objectiu
 ALTER TABLE surebet_sessions
@@ -46,6 +55,7 @@ ALTER TABLE surebet_sessions
 
 -- Substituir el bloqueig global únic per bloqueig per dispositiu objectiu (o cua automàtica)
 DROP INDEX IF EXISTS uq_surebet_single_active_session;
+DROP INDEX IF EXISTS uq_agent_single_active_session;
 DROP INDEX IF EXISTS uq_surebet_active_per_target;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_surebet_active_per_target
 ON surebet_sessions (target_agent_id)
@@ -89,7 +99,14 @@ ALTER TABLE moviodds_global_quota ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS moviodds_quota_select_authenticated ON moviodds_global_quota;
 CREATE POLICY moviodds_quota_select_authenticated ON moviodds_global_quota
     FOR SELECT TO authenticated
-    USING (true);
+    USING (
+        EXISTS (
+            SELECT 1 FROM app_users
+            WHERE user_id = auth.uid()
+              AND is_active = true
+              AND role IN ('admin', 'operator', 'viewer', 'agent')
+        )
+    );
 
 REVOKE ALL ON moviodds_global_quota FROM anon, PUBLIC;
 GRANT SELECT ON moviodds_global_quota TO authenticated;
@@ -258,7 +275,67 @@ ALTER TABLE surebet_monitor_state ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS monitor_state_select_authenticated ON surebet_monitor_state;
 CREATE POLICY monitor_state_select_authenticated ON surebet_monitor_state
     FOR SELECT TO authenticated
-    USING (true);
+    USING (
+        EXISTS (
+            SELECT 1 FROM app_users
+            WHERE user_id = auth.uid()
+              AND is_active = true
+              AND role IN ('admin', 'operator', 'viewer', 'agent')
+        )
+    );
+
+-- Permetre transició RUNNING -> CANCELLED al trigger (aturada local de l'agent o desconnexió >90s)
+CREATE OR REPLACE FUNCTION trg_fn_validate_session_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.created_by <> NEW.created_by THEN
+            RAISE EXCEPTION 'Camp immutable: no es permet modificar el creador de la sessió'
+                USING ERRCODE = '42501';
+        END IF;
+
+        IF OLD.created_at <> NEW.created_at THEN
+            RAISE EXCEPTION 'Camp immutable: no es permet alterar la data de creació'
+                USING ERRCODE = '42501';
+        END IF;
+
+        IF OLD.status <> NEW.status THEN
+            IF OLD.status = 'PENDING' AND NEW.status NOT IN ('RUNNING', 'CANCELLED') THEN
+                RAISE EXCEPTION 'Transició d''estat invàlida des de PENDING a %', NEW.status
+                    USING ERRCODE = '22000';
+            END IF;
+
+            IF OLD.status = 'RUNNING' AND NEW.status NOT IN ('CANCEL_REQUESTED', 'CANCELLED', 'COMPLETED', 'FAILED', 'TIMEOUT') THEN
+                RAISE EXCEPTION 'Transició d''estat invàlida des de RUNNING a %', NEW.status
+                    USING ERRCODE = '22000';
+            END IF;
+
+            IF OLD.status = 'CANCEL_REQUESTED' AND NEW.status NOT IN ('CANCELLED', 'FAILED', 'TIMEOUT') THEN
+                RAISE EXCEPTION 'Transició d''estat invàlida des de CANCEL_REQUESTED a %', NEW.status
+                    USING ERRCODE = '22000';
+            END IF;
+
+            IF OLD.status IN ('COMPLETED', 'CANCELLED', 'FAILED', 'TIMEOUT') THEN
+                RAISE EXCEPTION 'La sessió ja es troba en estat terminal (%) i no admet nous canvis', OLD.status
+                    USING ERRCODE = '22000';
+            END IF;
+        ELSE
+            IF OLD.status IN ('COMPLETED', 'CANCELLED', 'FAILED', 'TIMEOUT') THEN
+                RAISE EXCEPTION 'No es permet actualitzar sessions en estat terminal (%)', OLD.status
+                    USING ERRCODE = '42501';
+            END IF;
+        END IF;
+    END IF;
+
+    NEW.updated_at := clock_timestamp();
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION trg_fn_validate_session_integrity() FROM PUBLIC, anon, authenticated;
 
 REVOKE ALL ON surebet_monitor_state FROM anon, PUBLIC;
 GRANT SELECT ON surebet_monitor_state TO authenticated;
@@ -367,6 +444,14 @@ BEGIN
           AND da.last_heartbeat >= (v_now - INTERVAL '90 seconds')
           AND (p_target_agent_id IS NULL OR da.id = p_target_agent_id)
           AND (NOT COALESCE(p_is_continuous, false) OR da.allow_continuous = true)
+          AND (
+              p_target_agent_id IS NOT NULL
+              OR NOT EXISTS (
+                  SELECT 1 FROM surebet_sessions s2
+                  WHERE s2.claimed_by_agent_id = da.id
+                    AND s2.status IN ('RUNNING', 'CANCEL_REQUESTED')
+              )
+          )
     ) INTO v_eligible;
 
     IF NOT v_eligible THEN
@@ -477,6 +562,85 @@ BEGIN
         SET active_session_id = NULL,
             device_status = 'ONLINE'
         WHERE id = v_agent.id;
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION request_session_cancellation(p_session_id UUID)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_role VARCHAR(20);
+    v_created_by UUID;
+    v_status VARCHAR(20);
+    v_claimed_at TIMESTAMPTZ;
+    v_heartbeat_at TIMESTAMPTZ;
+    v_claimed_agent_id UUID;
+    v_now TIMESTAMPTZ := clock_timestamp();
+BEGIN
+    SELECT role INTO v_role
+    FROM app_users
+    WHERE user_id = auth.uid() AND is_active = true;
+
+    SELECT created_by, status, claimed_at, heartbeat_at, claimed_by_agent_id
+    INTO v_created_by, v_status, v_claimed_at, v_heartbeat_at, v_claimed_agent_id
+    FROM surebet_sessions
+    WHERE id = p_session_id;
+
+    IF v_status IS NULL THEN
+        RETURN false;
+    END IF;
+
+    IF v_role IS NULL OR v_role NOT IN ('admin', 'operator') OR (v_role <> 'admin' AND v_created_by <> auth.uid()) THEN
+        RAISE EXCEPTION 'Accés denegat: no podeu cancel·lar sessions alienes' USING ERRCODE = '42501';
+    END IF;
+
+    IF v_status = 'PENDING' THEN
+        UPDATE surebet_sessions
+        SET status = 'CANCELLED', updated_at = v_now
+        WHERE id = p_session_id;
+        RETURN true;
+
+    ELSIF v_status = 'RUNNING' THEN
+        IF v_now - COALESCE(v_heartbeat_at, v_claimed_at) > INTERVAL '90 seconds' THEN
+            UPDATE surebet_sessions
+            SET status = 'CANCELLED',
+                error_message = 'Sessió cancel·lada immediatament pel servidor (l''agent Windows està desconnectat)',
+                updated_at = v_now
+            WHERE id = p_session_id;
+            IF v_claimed_agent_id IS NOT NULL THEN
+                UPDATE daemon_agents
+                SET active_session_id = NULL,
+                    device_status = CASE WHEN remote_control_enabled THEN 'ONLINE' ELSE 'DISABLED' END
+                WHERE id = v_claimed_agent_id AND active_session_id = p_session_id;
+            END IF;
+            RETURN true;
+        ELSE
+            UPDATE surebet_sessions
+            SET status = 'CANCEL_REQUESTED', updated_at = v_now
+            WHERE id = p_session_id;
+            RETURN true;
+        END IF;
+
+    ELSIF v_status = 'CANCEL_REQUESTED' THEN
+        UPDATE surebet_sessions
+        SET status = 'CANCELLED',
+            error_message = 'Cancel·lació forçada: l''agent no ha confirmat la parada cooperativa',
+            updated_at = v_now
+        WHERE id = p_session_id;
+        IF v_claimed_agent_id IS NOT NULL THEN
+            UPDATE daemon_agents
+            SET active_session_id = NULL,
+                device_status = CASE WHEN remote_control_enabled THEN 'ONLINE' ELSE 'DISABLED' END
+            WHERE id = v_claimed_agent_id AND active_session_id = p_session_id;
+        END IF;
+        RETURN true;
+
+    ELSE
+        RETURN false;
     END IF;
 END;
 $$;
@@ -617,29 +781,40 @@ BEGIN
         LOOP
             v_opp_key := NULLIF(BTRIM(v_item->>'opportunity_key'), '');
             IF v_opp_key IS NULL THEN CONTINUE; END IF;
-            v_keys := array_append(v_keys, v_opp_key);
+            v_keys := array_append(v_keys, LEFT(v_opp_key, 64));
 
             INSERT INTO surebet_opportunities (
                 agent_id, opportunity_key, opportunity_type, matchup, market_key,
                 net_roi_pct, gross_margin_pct, commission_deducted_pct, bookmakers,
                 sport, competition, phase, start_time_utc, market_period, market_line,
                 settlement_rules, warnings, detected_at, calculated_at, expires_at,
-                is_stale, is_synthetic
+                is_stale, is_synthetic, source_pipeline, is_theoretical, executable_in_spain
             ) VALUES (
-                v_agent_id, v_opp_key, COALESCE(v_item->>'opportunity_type', 'SUREBET'),
-                v_item->>'matchup', v_item->>'market_key',
-                (v_item->>'net_roi_pct')::NUMERIC, (v_item->>'gross_margin_pct')::NUMERIC,
-                COALESCE((v_item->>'commission_deducted_pct')::NUMERIC, 0.0),
+                v_agent_id,
+                LEFT(v_opp_key, 64),
+                CASE WHEN COALESCE(v_item->>'opportunity_type', 'SUREBET') = 'NEAR_ARB' THEN 'NEAR_ARB' ELSE 'SUREBET' END,
+                LEFT(COALESCE(NULLIF(BTRIM(v_item->>'matchup'), ''), 'Esdeveniment'), 200),
+                LEFT(COALESCE(NULLIF(BTRIM(v_item->>'market_key'), ''), 'MARKET_OTHER'), 100),
+                ROUND(COALESCE((v_item->>'net_roi_pct')::NUMERIC, 0.0), 3),
+                ROUND(COALESCE((v_item->>'gross_margin_pct')::NUMERIC, 100.0), 3),
+                ROUND(COALESCE((v_item->>'commission_deducted_pct')::NUMERIC, 0.0), 3),
                 COALESCE(v_item->'bookmakers', '[]'::jsonb),
-                v_item->>'sport', v_item->>'competition', v_item->>'phase',
+                LEFT(v_item->>'sport', 64),
+                LEFT(v_item->>'competition', 255),
+                LEFT(v_item->>'phase', 20),
                 NULLIF(v_item->>'start_time_utc', '')::TIMESTAMPTZ,
-                v_item->>'market_period', v_item->>'market_line',
+                LEFT(v_item->>'market_period', 32),
+                LEFT(v_item->>'market_line', 32),
                 COALESCE(v_item->'settlement_rules', '[]'::jsonb),
                 COALESCE(v_item->'warnings', '[]'::jsonb),
                 v_now,
                 COALESCE(NULLIF(v_item->>'calculated_at', '')::TIMESTAMPTZ, v_now),
                 COALESCE(NULLIF(v_item->>'expires_at', '')::TIMESTAMPTZ, v_now + (v_ttl || ' seconds')::INTERVAL),
-                false, COALESCE((v_item->>'is_synthetic')::BOOLEAN, false)
+                false,
+                COALESCE((v_item->>'is_synthetic')::BOOLEAN, false),
+                'WINDOWS_AGENT',
+                false,
+                true
             )
             ON CONFLICT (agent_id, opportunity_key)
             WHERE agent_id IS NOT NULL AND opportunity_key IS NOT NULL
@@ -691,11 +866,15 @@ REVOKE ALL ON FUNCTION cancel_session(UUID) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION cancel_session(UUID) TO authenticated;
 REVOKE ALL ON FUNCTION fail_session(UUID, TEXT) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION fail_session(UUID, TEXT) TO authenticated;
+REVOKE ALL ON FUNCTION request_session_cancellation(UUID) FROM anon, PUBLIC;
+GRANT EXECUTE ON FUNCTION request_session_cancellation(UUID) TO authenticated;
 REVOKE ALL ON FUNCTION publish_monitor_cycle(JSONB, JSONB, JSONB, JSONB, INT) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION publish_monitor_cycle(JSONB, JSONB, JSONB, JSONB, INT) TO authenticated;
 
 -- ---------------------------------------------------------------------
 -- 5. VISTA v_active_surebets AMPLIADA RETROCOMPATIBLEMENT
+--    Preserva estrictament les 14 columnes de 001-003 en nom, tipus i ordre
+--    i afegeix les noves columnes de SurebetMonitor al final (15..26).
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE VIEW v_active_surebets
 WITH (security_invoker = on) AS
@@ -711,6 +890,9 @@ SELECT
     o.bookmakers,
     o.detected_at,
     EXTRACT(EPOCH FROM (now() - o.detected_at))::INT AS age_seconds,
+    o.source_pipeline,
+    o.is_theoretical,
+    o.executable_in_spain,
     o.opportunity_key,
     o.sport,
     o.competition,
@@ -721,7 +903,8 @@ SELECT
     o.settlement_rules,
     o.warnings,
     o.calculated_at,
-    o.expires_at
+    o.expires_at,
+    o.is_synthetic
 FROM surebet_opportunities o
 WHERE o.detected_at >= (now() - INTERVAL '30 minutes')
   AND o.is_stale = false

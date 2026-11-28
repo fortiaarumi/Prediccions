@@ -1008,8 +1008,9 @@ function setupSurebetAgentControls() {
                 if (item.is_synthetic === true || item.is_synthetic === 'true') return false;
                 if (item.bookmakers && Array.isArray(item.bookmakers) && item.bookmakers.some(b => b && b.is_synthetic)) return false;
                 return true;
-              });
-              appData.arbitrage.surebets = realData;
+              }).map(mapSupabaseSurebetRow);
+              appData.arbitrage.surebets = realData.filter(m => m.profit_pct > 0);
+              appData.arbitrage.near_arbs = realData.filter(m => m.profit_pct <= 0);
               renderArbitrage();
             }
           }
@@ -1063,13 +1064,17 @@ function setupSurebetAgentControls() {
         if (rows && rows.length > 0) {
           const sess = rows[0];
           const createdAtMs = new Date(sess.created_at).getTime();
-          const expiresAtMs = sess.expires_at ? new Date(sess.expires_at).getTime() : (createdAtMs + (sess.duration_seconds || 600) * 1000);
-          const isExpired = Date.now() > expiresAtMs;
+          const isCont = Boolean(sess.is_continuous || sess.duration_seconds === 0);
+          const expiresAtMs = isCont
+            ? null
+            : (sess.expires_at ? new Date(sess.expires_at).getTime() : (createdAtMs + (sess.duration_seconds || 600) * 1000));
+          const isExpired = isCont ? false : Date.now() > expiresAtMs;
 
           _activeSurebetSession = {
             id: sess.id,
             status: sess.status,
-            durationSeconds: sess.duration_seconds || 600,
+            durationSeconds: isCont ? 0 : (sess.duration_seconds || 600),
+            isContinuous: isCont,
             startTime: createdAtMs,
             expiresAt: expiresAtMs,
             isExpired: isExpired
