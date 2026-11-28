@@ -463,46 +463,7 @@ function initEventListeners() {
   const inputImportAcc = document.getElementById('input-import-account');
   if (inputImportAcc) inputImportAcc.onchange = (e) => UserAuth.importAccountBackup(e);
 
-  // Arbitrage Stake Calculator Listeners
-  const arbStakeInput = document.getElementById('arb-total-stake');
-  const arbBtnRecalc = document.getElementById('arb-btn-recalc');
-  if (arbStakeInput) {
-    arbStakeInput.addEventListener('input', (e) => {
-      const val = parseFloat(e.target.value);
-      if (val && val > 0) {
-        currentArbTotalStake = normalizeBankroll(val);
-        renderArbitrage();
-      }
-    });
-    arbStakeInput.addEventListener('change', (e) => {
-      const val = parseFloat(e.target.value);
-      if (val && val > 0) {
-        currentArbTotalStake = normalizeBankroll(val);
-        arbStakeInput.value = currentArbTotalStake;
-        renderArbitrage();
-      }
-    });
-    arbStakeInput.addEventListener('blur', (e) => {
-      const val = parseFloat(e.target.value);
-      if (val && val > 0) {
-        currentArbTotalStake = normalizeBankroll(val);
-        arbStakeInput.value = currentArbTotalStake;
-      }
-    });
-  }
-  if (arbBtnRecalc) {
-    arbBtnRecalc.addEventListener('click', () => {
-      if (arbStakeInput) {
-        const val = parseFloat(arbStakeInput.value);
-        if (val && val > 0) {
-          currentArbTotalStake = normalizeBankroll(val);
-          arbStakeInput.value = currentArbTotalStake;
-        }
-      }
-      renderArbitrage();
-      showToast(`Apostes recalculades per a ${currentArbTotalStake}€ d'inversió total!`, 'info');
-    });
-  }
+  setupArbSimulation();
 
   // Surebet Agent Controls (Local Windows Monitor)
   setupSurebetAgentControls();
@@ -1151,7 +1112,9 @@ function setupSurebetAgentControls() {
           if (vResp.ok) {
             const vData = await vResp.json();
             if (appData && appData.arbitrage) {
-              appData.arbitrage.surebets = vData || [];
+              const mapped = (vData || []).filter(r => !r.is_synthetic).map(mapSupabaseSurebetRow);
+              appData.arbitrage.surebets = mapped.filter(m => m.profit_pct > 0);
+              appData.arbitrage.near_arbs = mapped.filter(m => m.profit_pct <= 0);
               renderArbitrage();
             }
           }
@@ -2180,7 +2143,141 @@ function renderValueBets() {
 // -----------------------------------------------------------------------------
 // ARBITRAGE (SUREBETS & VALUE BETS)
 // -----------------------------------------------------------------------------
-let currentArbTotalStake = 100;
+const simStorageKey = 'surebet.simulation.v1';
+const simPrefs = { amount: 100, mode: 'decimal', cards: Object.create(null) };
+const validAmount = n => Number.isFinite(n) && n >= 0.01 && Number.isSafeInteger(Math.round(n * 100));
+try {
+  const saved = JSON.parse(localStorage.getItem(simStorageKey));
+  if (saved) {
+    if (validAmount(saved.amount)) simPrefs.amount = saved.amount;
+    if (saved.mode === 'integer') simPrefs.mode = saved.mode;
+    for (const [key, prefs] of Object.entries(saved.cards || {})) {
+      if (prefs && typeof prefs === 'object') simPrefs.cards[key] = prefs;
+    }
+  }
+} catch { /* Les preferències també funcionen en memòria. */ }
+
+function simKey(a) {
+  return a.id || JSON.stringify([a.matchup, a.date, a.competition || a.competition_id, a.market_name, a.phase]);
+}
+
+function simSettings(a) {
+  const own = a && simPrefs.cards[simKey(a)];
+  return {
+    amount: validAmount(own?.amount) ? own.amount : simPrefs.amount,
+    mode: ['decimal', 'integer'].includes(own?.mode) ? own.mode : simPrefs.mode
+  };
+}
+
+function simulateStakes(arb, amount, mode) {
+  const legs = arb.legs || [];
+  const scale = mode === 'integer' ? 1 : 100;
+  if (legs.length < 2 || legs.some(l => !Number.isFinite(+l.odd) || +l.odd <= 1)) return null;
+  const weights = legs.map(l => 1 / (1 + (l.odd - 1) * (1 - Number(l.commission_rate || 0))));
+  const sum = weights.reduce((a, b) => a + b);
+  const shares = weights.map(w => w / sum);
+  const caps = legs.map(l => l.max_stake == null ? Infinity : Math.floor(l.max_stake * scale + 1e-8));
+  const budget = Math.min(Math.floor(Math.round(amount * 100) * scale / 100),
+    ...caps.map((cap, i) => Math.floor(cap / shares[i] + 1e-8)));
+  if (!(budget > 0) || !Number.isSafeInteger(budget)) return null;
+  const units = shares.map((s, i) => Math.min(caps[i], Math.floor(budget * s)));
+  // Assigna les unitats residuals a l'alternativa amb el retorn net més baix.
+  let remaining = budget - units.reduce((a, b) => a + b);
+  while (remaining-- > 0) {
+    let pick = -1, lowest = Infinity;
+    legs.forEach((leg, i) => {
+      const pnl = calculateScenarioPnL(legs, units, i);
+      if (units[i] < caps[i] && pnl < lowest) { lowest = pnl; pick = i; }
+    });
+    if (pick < 0) break;
+    units[pick]++;
+  }
+  const roundStakes = units.map(n => n / scale);
+  const bankroll = units.reduce((a, b) => a + b) / scale;
+  const scenarioTotalReturns = legs.map((_, i) =>
+    Number((bankroll + calculateScenarioPnL(legs, roundStakes, i)).toFixed(2)));
+  const minReturn = Math.min(...scenarioTotalReturns);
+  const netProfit = Number((minReturn - bankroll).toFixed(2));
+  const grossPayouts = legs.map((l, i) => roundStakes[i] * l.odd);
+  return { bankroll, roundStakes, grossPayouts, scenarioTotalReturns, minReturn, netProfit,
+    profitPct: 100 * netProfit / bankroll, isPositive: netProfit > 0 };
+}
+
+function simControls() {
+  return `<label class="sim-amount">Import total (€)
+    <input class="surebet-input" type="number" min="0.01" step="0.01" data-sim="amount"></label>
+    <label class="sim-mode">Arrodoniment<select class="surebet-select" data-sim="mode">
+    <option value="decimal">Amb decimals</option><option value="integer">Nombres enters</option></select></label>
+    <input class="sim-slider" aria-label="Ajusta l’import total" type="range" min="0.01" step="0.01" data-sim="range"> `;
+}
+
+function updateSim(area, editing) {
+  const card = area.closest('[data-arb-key]');
+  const arb = card && window.arbitrageRegistry[card.dataset.arbKey];
+  const { amount, mode } = simSettings(arb);
+  const number = area.querySelector('[data-sim="amount"]');
+  if (editing !== number) number.value = amount;
+  const range = area.querySelector('[data-sim="range"]');
+  range.max = Math.max(500, amount);
+  range.value = amount;
+  area.querySelector('select').value = mode;
+  if (!arb) return;
+  const result = simulateStakes(arb, amount, mode);
+  const eur = n => n == null ? '—' : n.toLocaleString('ca-ES', {style:'currency', currency:'EUR'});
+  card.querySelectorAll('.stake-val').forEach((e,i) => e.textContent = eur(result?.roundStakes[i]));
+  card.querySelectorAll('.return-val').forEach((e,i) => e.textContent = eur(result?.scenarioTotalReturns[i]));
+  card.querySelector('[data-total]').textContent = eur(result?.bankroll);
+  card.querySelector('[data-profit]').textContent = eur(result?.netProfit);
+  card.querySelector('[data-roi]').textContent = result ? result.profitPct.toLocaleString('ca-ES', {maximumFractionDigits:2}) + ' %' : '—';
+  card.querySelector('.arb-summary-stats').dataset.gain = result?.isPositive || false;
+  card.querySelector('.btn-copy-arb').disabled = !result;
+}
+
+function setupArbSimulation() {
+  const root = document.getElementById('section-surebets');
+  const header = document.getElementById('sim-global');
+  if (!header || !root || header.childElementCount) return;
+  header.innerHTML = simControls();
+  updateSim(header);
+  root.addEventListener('input', ({target}) => {
+    if (!target.dataset.sim) return;
+    const area = target.closest('.sim-controls');
+    const card = area.closest('[data-arb-key]');
+    const field = target.dataset.sim === 'mode' ? 'mode' : 'amount';
+    const value = field === 'mode' ? target.value : target.valueAsNumber;
+    if (field === 'amount' && (!validAmount(value) || !target.validity.valid)) return;
+    if (card) {
+      const key = simKey(window.arbitrageRegistry[card.dataset.arbKey]);
+      (simPrefs.cards[key] ||= {})[field] = value;
+    } else {
+      simPrefs[field] = value;
+      for (const [key, override] of Object.entries(simPrefs.cards)) {
+        delete override[field];
+        if (!Object.keys(override).length) delete simPrefs.cards[key];
+      }
+    }
+    try { localStorage.setItem(simStorageKey, JSON.stringify(simPrefs)); } catch {}
+    if (card) updateSim(area, target);
+    else root.querySelectorAll('.sim-controls').forEach(el => updateSim(el, target));
+  });
+  root.addEventListener('focusout', ({target}) => {
+    if (target.dataset.sim === 'amount') updateSim(target.closest('.sim-controls'));
+  });
+}
+
+const madridKickoff = new Intl.DateTimeFormat('ca-ES', {
+  timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+});
+function eventMeta(arb) {
+  const raw = arb.date;
+  const zoned = raw && /(?:Z|[+-]\d\d:\d\d)$/i.test(raw);
+  const date = zoned && Number.isFinite(Date.parse(raw)) ? madridKickoff.format(new Date(raw)) + ' · Madrid' : raw;
+  const sport = {soccer:'Futbol', basketball:'Bàsquet', tennis:'Tennis', ice_hockey:'Hoquei sobre gel'}[arb.sport] || arb.sport;
+  const phase = {live:'En directe', prematch:'Prematch'}[arb.phase];
+  return [sport === 'unknown' ? null : sport, arb.competition || arb.competition_name || arb.competition_id, date, phase]
+    .filter(Boolean).map(s => `<span>${escapeHtml(s)}</span>`).join('');
+}
+
 window.arbitrageRegistry = {};
 
 function roundCommercial(val) {
@@ -2301,7 +2398,7 @@ function getOperatorInfo(bookmaker, rawUrl) {
   } else if (b.includes('betfair')) {
     tagClass = 'arb-tag-betfair';
     icon = '🟨';
-    name = 'Betfair Exchange';
+    name = b.includes('sportsbook') ? 'Betfair Sportsbook' : 'Betfair Exchange';
     btnClass = 'btn-arb-leg-betfair';
     if (validUrl && !isGenericHomepage(validUrl)) {
       hasValidUrl = true;
@@ -2369,7 +2466,7 @@ function calculateScenarioPnL(legs, stakes, scenarioIndex) {
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i];
     const skey = leg.settlement_key || `isolated_${i}_${leg.bookmaker}`;
-    const model = leg.commission_model || 'NONE';
+    const model = leg.commission_model || (leg.commission_rate > 0 ? 'NET_MARKET_WINNINGS' : 'NONE');
     const rate = Number(leg.commission_rate || 0.0);
 
     if (model === 'PER_BET_SETTLEMENT') {
@@ -2522,13 +2619,13 @@ function computeArbitrageValues(arb, totalBankroll) {
 }
 window.computeArbitrageValues = computeArbitrageValues;
 
-function formatArbitrageInstructions(arb, totalBankroll) {
-  const total = totalBankroll || currentArbTotalStake || 100;
+function formatArbitrageInstructions(arb, totalBankroll, simulation) {
+  const total = totalBankroll || simPrefs.amount;
   const legs = arb.legs || [];
-  const { bankroll: effectiveBankroll, roundStakes, grossPayouts, minReturn, netProfit, profitPct, isPositive } = computeArbitrageValues(arb, total);
+  const { bankroll: effectiveBankroll, roundStakes, grossPayouts, minReturn, netProfit, profitPct, isPositive } = simulation || computeArbitrageValues(arb, total);
 
-  let text = `⚡ INSTRUCCIONS D'ARBITRATGE MATEMÀTIC (+${profitPct.toFixed(1)}% Teòric)\n`;
-  text += `Partit: ${arb.matchup} (${arb.competition_name || arb.competition_id})\n`;
+  let text = `⚡ INSTRUCCIONS D'ARBITRATGE MATEMÀTIC (${profitPct > 0 ? '+' : ''}${profitPct.toFixed(1)}% Teòric)\n`;
+  text += `Partit: ${arb.matchup} (${arb.competition || arb.competition_name || arb.competition_id || '—'})\n`;
   text += `Mercat: ${arb.market_name}\n`;
   text += `Data: ${arb.date}\n`;
   text += `Inversió Total: ${effectiveBankroll} €\n\n`;
@@ -2545,7 +2642,7 @@ function formatArbitrageInstructions(arb, totalBankroll) {
 
   text += `--------------------------------------------------\n`;
   text += `💼 RETORN GLOBAL MÍNIM DE CARTERA: ${minReturn.toFixed(2)} € (després de cobrir la resta d'apostes i comissions)\n`;
-  text += `💰 BENEFICI NET GARANTIT: ${netProfit >= 0 ? '+' : ''}${netProfit.toFixed(2)} € (Teòric matemàtic: subjecte a reconfirmació de quotes i liquiditat a cada casa)\n`;
+  text += `💰 ${isPositive && !simulation ? 'BENEFICI NET GARANTIT' : 'RESULTAT NET MÍNIM'}: ${netProfit >= 0 ? '+' : ''}${netProfit.toFixed(2)} € (Teòric matemàtic: subjecte a reconfirmació de quotes i liquiditat a cada casa)\n`;
 
   return text;
 }
@@ -2555,8 +2652,10 @@ function copyArbitrageInstructions(arbKey) {
   const arb = window.arbitrageRegistry[arbKey];
   if (!arb) return;
 
-  const total = currentArbTotalStake || 100;
-  const text = formatArbitrageInstructions(arb, total);
+  const { amount, mode } = simSettings(arb);
+  const simulation = simulateStakes(arb, amount, mode);
+  if (!simulation) return;
+  const text = formatArbitrageInstructions(arb, amount, simulation);
 
   navigator.clipboard.writeText(text).then(() => {
     showToast(`Instruccions d'arbitratge copiades al porta-retalls!`, 'success');
@@ -3063,7 +3162,7 @@ function renderArbitrage() {
 
     // Exclusió de partits ja començats o finalitzats
     if (arb.date && (arb.phase || '').toLowerCase() !== 'live') {
-      const mMs = parseMatchDateToMs(arb.date);
+      const mMs = /(?:Z|[+-]\d\d:\d\d)$/i.test(arb.date) ? Date.parse(arb.date) : parseMatchDateToMs(arb.date);
       if (mMs && mMs < nowMs) {
         return { tier: 'EXCLUDED', ageMax: 99999, skew: 0, legAges: [], isPastMatch: true };
       }
@@ -3097,7 +3196,7 @@ function renderArbitrage() {
   const seenKeys = new Set();
   const rawUniqueSurebets = [];
   for (const s of allSurebetSources) {
-    const k = `${s.matchup}::${s.market_name}::${(s.legs || []).map(l => `${l.bookmaker}@${l.odd}`).join('|')}`;
+    const k = `${simKey(s)}::${s.market_name}::${(s.legs || []).map(l => `${l.bookmaker}@${l.odd}`).join('|')}`;
     if (!seenKeys.has(k)) {
       seenKeys.add(k);
       rawUniqueSurebets.push(s);
@@ -3139,7 +3238,7 @@ function renderArbitrage() {
         .filter(Boolean)
     )).sort();
     fSportEl.innerHTML = '<option value="all">Tots els esports</option>' +
-      sportsSet.map(sp => `<option value="${sp}">${sp}</option>`).join('');
+      sportsSet.map(sp => `<option value="${escapeHtml(sp)}">${escapeHtml(sp)}</option>`).join('');
     if (sportsSet.includes(prevSport)) fSportEl.value = prevSport;
   }
   const fBookie = fBookieEl ? fBookieEl.value : 'all';
@@ -3153,7 +3252,7 @@ function renderArbitrage() {
       if (!legs.some(l => (l.bookmaker || '').toLowerCase() === fBookie)) return false;
     }
     if (fSport !== 'all' && (a.sport || '').toLowerCase() !== fSport) return false;
-    if (fPhase !== 'all' && (a.phase || 'prematch').toLowerCase() !== fPhase) return false;
+    if (fPhase !== 'all' && (a.phase || '').toLowerCase() !== fPhase) return false;
     if (!isNear && !isNaN(fMinRoi) && Number(a.profit_pct || 0) < fMinRoi) return false;
     return true;
   }
@@ -3218,65 +3317,22 @@ function renderArbitrage() {
   const oppsVal = document.getElementById('surebet-job-opps');
   if (oppsVal) oppsVal.textContent = `${totalActiveWindowOpps} actives (≤30m)`;
 
+  const activeControl = document.activeElement?.closest('[data-arb-key] [data-sim]');
+  const activeArb = activeControl && window.arbitrageRegistry[activeControl.closest('[data-arb-key]').dataset.arbKey];
   window.arbitrageRegistry = {};
-  const totalBankroll = currentArbTotalStake || 100;
 
   function renderCard(arb, idx, tierType) {
-    const arbKey = `arb_${arb.competition_id || 'match'}_${idx}_${tierType}`;
+    const arbKey = `arb_${idx}_${tierType}`;
     window.arbitrageRegistry[arbKey] = arb;
 
     const legs = arb.legs || [];
-    const { bankroll: effectiveBankroll, roundStakes, grossPayouts, minReturn, netProfit, profitPct, isPositive } = computeArbitrageValues(arb, totalBankroll);
-
-    const freshMeta = arb._dynamicFreshness || computeDynamicFreshness(arb);
-    const ageMax = freshMeta.ageMax || 0;
-    const legAges = freshMeta.legAges || [];
-
-    let badgeClass = 'arb-badge-near';
-    let badgeText = `Marge: ${Number(arb.margin_pct || 100).toFixed(1)}%`;
-    let cardGlowClass = 'arb-card-near';
-    let noticeHtml = '';
-    let profitLabel = 'Diferencial Net Teòric:';
-
-    if (tierType === 'fresh') {
-      badgeClass = isPositive ? 'arb-badge-profit' : 'arb-badge-near';
-      badgeText = isPositive ? `+${profitPct.toFixed(1)}% Teòric (≤60s)` : `Marge: ${Number(arb.margin_pct || 100).toFixed(1)}%`;
-      cardGlowClass = 'arb-card-surebet';
-      profitLabel = 'Diferencial Net Teòric:';
-      noticeHtml = `
-        <div class="arb-fresh-notice" style="font-size: 11.5px; color: #10b981; margin-top: 4px; display: flex; align-items: center; gap: 4px; font-weight: 500;">
-          <span>⚡</span>
-          <span><strong>Captura Recent (≤60s):</strong> Discrepància detectada fa menys d'un minut. Requereix reconfirmació immediata de quotes i liquiditat a les cases abans d'operar.</span>
-        </div>
-      `;
-    } else if (tierType === 'stale') {
-      badgeClass = 'arb-badge-stale';
-      badgeText = `⚠️ +${profitPct.toFixed(1)}% (1-5 min)`;
-      cardGlowClass = 'arb-card-stale';
-      profitLabel = 'Benefici Teòric Estimat:';
-      noticeHtml = `
-        <div class="arb-stale-notice">
-          <span>⚠️</span>
-          <span><strong>Oportunitat Potencialment Desactualitzada:</strong> Quotes capturades fa entre 1 i 5 minuts (${Math.round(ageMax)}s). Les quotes de les cases poden haver canviat; comprova els preus actuals abans d'apostar.</span>
-        </div>
-      `;
-    } else if (tierType === 'historical') {
-      badgeClass = 'arb-badge-historical';
-      badgeText = `📜 +${profitPct.toFixed(1)}% (5-30 min)`;
-      cardGlowClass = 'arb-card-historical';
-      profitLabel = 'Benefici Teòric d\'Arxiu:';
-      noticeHtml = `
-        <div class="arb-historical-notice">
-          <span>📜</span>
-          <span><strong>Registre Històric Recent:</strong> Quotes capturades fa entre 5 i 30 minuts (${Math.round(ageMax / 60)} min). Caràcter purament informatiu d'arxiu; benefici NO garantit ja que el mercat sol corregir la discrepància.</span>
-        </div>
-      `;
-    } else if (tierType === 'near') {
-      badgeClass = 'arb-badge-near';
-      badgeText = `Marge: ${Number(arb.margin_pct || 100).toFixed(1)}%`;
-      cardGlowClass = 'arb-card-near';
-      profitLabel = 'Dèficit de Marge:';
-    }
+    const legAges = (arb._dynamicFreshness || computeDynamicFreshness(arb)).legAges || [];
+    const [badgeClass, badgeText, cardGlowClass] = {
+      fresh: ['arb-badge-profit', 'Captura recent · ≤60 s', 'arb-card-surebet'],
+      stale: ['arb-badge-stale', 'Per revisar · 1–5 min', 'arb-card-stale'],
+      historical: ['arb-badge-historical', 'Històrica · 5–30 min', 'arb-card-historical'],
+      near: ['arb-badge-near', 'Marge estret', 'arb-card-near']
+    }[tierType];
 
     const legsHtml = legs.map((leg, i) => {
       const op = getOperatorInfo(leg.bookmaker, leg.url);
@@ -3296,15 +3352,15 @@ function renderArbitrage() {
             <span class="arb-bookie-tag ${op.tagClass}">${op.icon} ${op.name}</span>
             <span class="arb-leg-odd">@${Number(leg.odd).toFixed(2)}</span>
           </div>
-          <div class="arb-leg-selection">${leg.selection}</div>
+          <div class="arb-leg-selection">${escapeHtml(leg.selection)}</div>
           <div class="arb-leg-metrics">
             <div class="arb-leg-mitem">
               <span class="arb-m-label">Aposta:</span>
-              <span class="arb-m-val stake-val">${roundStakes[i]} €</span>
+              <span class="arb-m-val stake-val">—</span>
             </div>
             <div class="arb-leg-mitem">
-              <span class="arb-m-label">Pagament brut:</span>
-              <span class="arb-m-val return-val">${grossPayouts[i].toFixed(2)} €</span>
+              <span class="arb-m-label">Retorn si guanya:</span>
+              <span class="arb-m-val return-val">—</span>
             </div>
           </div>
           <div class="arb-leg-time-footer" style="font-size: 10.5px; color: var(--text-muted); margin-top: 4px; display: flex; justify-content: space-between;">
@@ -3317,18 +3373,12 @@ function renderArbitrage() {
     }).join('');
 
     return `
-      <div class="arb-card ${cardGlowClass}">
+      <div class="arb-card ${cardGlowClass}" data-arb-key="${arbKey}">
         <div class="arb-card-header">
           <div>
-            <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 4px;">
-              <div class="arb-league-badge">${arb.competition_name || arb.competition_id} · 📅 ${arb.date}</div>
-              <span class="arb-pipeline-badge" style="font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 500; ${arb.source_pipeline === 'THE_ODDS_API' ? 'background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3);' : 'background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3);'}">
-                ${arb.source_pipeline === 'THE_ODDS_API' ? (arb.is_theoretical ? '🌐 The Odds API (Teòric)' : '🌐 The Odds API (DGOJ)') : '🖥️ Agent Windows (DGOJ)'}
-              </span>
-            </div>
-            <h3 class="arb-matchup-title">${arb.matchup}</h3>
-            <div class="arb-market-name">🎯 ${arb.market_name}</div>
-            ${noticeHtml}
+            <div class="sim-meta">${eventMeta(arb)}</div>
+            <h3 class="arb-matchup-title">${escapeHtml(arb.matchup)}</h3>
+            <div class="arb-market-name">🎯 ${escapeHtml(arb.market_name)}</div>
           </div>
           <div class="arb-badge-container">
             <span class="arb-badge ${badgeClass}">${badgeText}</span>
@@ -3339,24 +3389,16 @@ function renderArbitrage() {
           ${legsHtml}
         </div>
 
+        <div class="sim-controls">${simControls()}</div>
         <div class="arb-card-footer">
           <div class="arb-summary-stats">
-            <div class="arb-summary-item">
-              <span class="arb-sum-lbl">Inversió Total:</span>
-              <span class="arb-sum-val">${effectiveBankroll} €</span>
-            </div>
-            <div class="arb-summary-item">
-              <span class="arb-sum-lbl">Retorn Global Mínim:</span>
-              <span class="arb-sum-val" style="color: #6ee7b7;">${minReturn.toFixed(2)} €</span>
-            </div>
-            <div class="arb-summary-item">
-              <span class="arb-sum-lbl">${profitLabel}</span>
-              <span class="arb-sum-val ${isPositive ? 'profit-green' : 'loss-orange'}">${netProfit >= 0 ? '+' : ''}${netProfit.toFixed(2)} €</span>
-            </div>
+            <div class="arb-summary-item"><span class="arb-sum-lbl">Desemborsament</span><strong data-total></strong></div>
+            <div class="arb-summary-item"><span class="arb-sum-lbl">Benefici mínim</span><strong data-profit></strong></div>
+            <div class="arb-summary-item"><span class="arb-sum-lbl">Rendibilitat efectiva</span><strong data-roi></strong></div>
           </div>
           <div class="arb-card-actions">
-            <button class="btn-copy-arb" onclick="copyArbitrageInstructions('${arbKey}')" title="Copia instruccions detallades per executar l'arbitratge pas a pas">
-              📋 Copiar Instruccions
+            <button class="btn-copy-arb" onclick="copyArbitrageInstructions('${arbKey}')" title="Copia els imports i els resultats simulats">
+              Copiar simulació
             </button>
           </div>
         </div>
@@ -3413,6 +3455,14 @@ function renderArbitrage() {
       containerNear.innerHTML = nearArbs.map((arb, i) => renderCard(arb, i, 'near')).join('');
     }
   }
+  document.querySelectorAll('[data-arb-key] .sim-controls').forEach(area => {
+    updateSim(area);
+    const arb = window.arbitrageRegistry[area.closest('[data-arb-key]').dataset.arbKey];
+    if (activeArb && simKey(arb) === simKey(activeArb)) {
+      const next = area.querySelector(`[data-sim="${activeControl.dataset.sim}"]`);
+      next.focus({preventScroll:true});
+    }
+  });
 }
 window.renderArbitrage = renderArbitrage;
 
@@ -3422,9 +3472,9 @@ function mapSupabaseSurebetRow(row) {
     id: row.opportunity_key || row.id,
     matchup: row.matchup || 'Esdeveniment',
     market_name: row.market_key || '1X2',
-    sport: row.sport || 'soccer',
+    sport: row.sport || null,
     competition: row.competition || '',
-    phase: row.phase || 'prematch',
+    phase: row.phase || null,
     date: row.start_time_utc || null,
     profit_pct: Number(row.net_roi_pct || 0),
     margin_pct: Number(row.gross_margin_pct || 100),
@@ -3437,6 +3487,8 @@ function mapSupabaseSurebetRow(row) {
       url: l.url || '',
       max_stake: l.max_stake ?? null,
       commission_rate: Number(l.commission_rate || 0),
+      commission_model: l.commission_model,
+      settlement_key: l.settlement_key,
       is_boosted: Boolean(l.is_boosted),
       boost_label: l.boost_label || null,
       settlement_rule: l.settlement_rule || null,

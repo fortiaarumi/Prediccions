@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=3.2.1">
+  <link rel="stylesheet" href="style.css?v=3.2.2">
 </head>
 <body>
   <!-- Header / Navigation Bar -->
@@ -383,14 +383,8 @@
         </div>
 
         <details class="sb-calc-drawer" id="arb-calc-drawer">
-          <summary class="sb-calc-summary">Calculadora d'imports</summary>
-          <div class="sb-calc-body">
-            <label for="arb-total-stake">Capital total (€)</label>
-            <div class="sb-calc-row">
-              <input type="number" id="arb-total-stake" class="surebet-input" min="2" step="1" value="100" />
-              <button class="arb-btn-recalc" id="arb-btn-recalc">Recalcular</button>
-            </div>
-          </div>
+          <summary class="sb-calc-summary">Simulació · imports generals</summary>
+          <div class="sim-controls" id="sim-global"></div>
         </details>
       </div>
 
@@ -1104,7 +1098,7 @@
   </div>
 
   <script src="supabase_config.js"></script>
-  <script src="app.js?v=3.5.0"></script>
+  <script src="app.js?v=3.5.1"></script>
 
   <!-- Barra de Navegació Inferior per a Mòbil (Dock) -->
   <nav class="mobile-bottom-nav" aria-label="Navegació Ràpida per a Mòbil">
