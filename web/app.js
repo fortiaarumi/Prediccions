@@ -2265,6 +2265,61 @@ function setupArbSimulation() {
   });
 }
 
+const SPORT_LABELS = Object.freeze({
+  soccer: 'Futbol', football: 'Futbol', association_football: 'Futbol',
+  basketball: 'Bàsquet', tennis: 'Tennis', boxing: 'Boxa',
+  snooker: 'Billar anglès (snooker)', pool: 'Billar (pool)',
+  darts: 'Dards', handball: 'Handbol', volleyball: 'Voleibol',
+  baseball: 'Beisbol', ice_hockey: 'Hoquei sobre gel', hockey: 'Hoquei sobre gel',
+  american_football: 'Futbol americà', table_tennis: 'Tennis de taula', ping_pong: 'Tennis de taula',
+  badminton: 'Bàdminton', cycling: 'Ciclisme', rugby: 'Rugbi', rugby_union: 'Rugbi', rugby_league: 'Rugbi a 13',
+  cricket: 'Criquet', esports: 'Esports electrònics', e_sports: 'Esports electrònics',
+  mma: 'Arts marcials mixtes (MMA)', golf: 'Golf', motorsport: 'Automobilisme',
+  formula_1: 'Automobilisme', horse_racing: 'Hípica', greyhound_racing: 'Curses de llebrers',
+  table_soccer: 'Futbolí', water_polo: 'Waterpolo', futsal: 'Futbol sala',
+  beach_volleyball: 'Vòlei platja', biathlon: 'Biatló', skiing: 'Esquí',
+  olympics: 'Jocs Olímpics', athletics: 'Atletisme', rugby7: 'Rugbi a 7',
+  handball_beach: 'Handbol platja', lacrosse: 'Lacrosse', squash: 'Esquaix',
+  pesapallo: 'Pesäpallo', bandy: 'Bandy', floorball: 'Floorball',
+  chess: 'Escacs', darts_legs: 'Dards', poker: 'Pòquer',
+  unknown: 'Esport desconegut'
+});
+const SPORT_ALIASES = Object.freeze({
+  'ice-hockey':'ice_hockey', icehockey:'ice_hockey', 'field-hockey':'field_hockey',
+  'table-tennis':'table_tennis', tabletennis:'table_tennis', pingpong:'table_tennis',
+  'american-football':'american_football', americanfootball:'american_football',
+  'rugby-union':'rugby_union', rugbyunion:'rugby_union', 'rugby-league':'rugby_league',
+  'e-sports':'esports', 'e sports':'esports', 'motor-sport':'motorsport',
+  futbol:'soccer', fútbol:'soccer', football:'soccer', balompié:'soccer',
+  baloncesto:'basketball', boxeo:'boxing', boxa:'boxing', balonmano:'handball',
+  voleibol:'volleyball', 'hockey-hielo':'ice_hockey', tenis:'tennis', dardos:'darts',
+  'futbol-americano':'american_football', 'fútbol-americano':'american_football',
+  tenisdemesa:'table_tennis', tenis_de_mesa:'table_tennis', tennis_de_taula:'table_tennis', badminton:'badminton',
+  ciclismo:'cycling', rugby:'rugby', criquet:'cricket'
+});
+function canonicalSport(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  const key = raw.replace(/[\s-]+/g, '_');
+  return SPORT_ALIASES[raw] || SPORT_ALIASES[key] || key || null;
+}
+function sportLabel(value) {
+  const key = canonicalSport(value);
+  return key ? (SPORT_LABELS[key] || String(value).trim()) : null;
+}
+function marketLabel(value) {
+  const raw = String(value || '').trim();
+  const key = raw.toUpperCase().replace(/[:_]/g, ' ').replace(/\s+/g, ' ');
+  const labels = {
+    '1X2':'Resultat del partit', 'MONEYLINE':'Guanyador',
+    'MATCH WINNER':'Guanyador', 'MATCH_WINNER':'Guanyador',
+    'H2H':'Guanyador', 'MATCH RESULT':'Resultat del partit',
+    'MATCH_RESULT':'Resultat del partit', 'TOTAL':'Total de punts/gols',
+    'OVER UNDER':'Més/menys', 'OVER_UNDER':'Més/menys',
+    'SPREAD':'Handicap', 'HANDICAP':'Handicap'
+  };
+  const clean = raw.replace(/[:_](ft|full_time|match)$/i, '').replace(/[_:]/g,' ').trim();
+  return labels[key] || labels[clean.toUpperCase()] || clean;
+}
 const madridKickoff = new Intl.DateTimeFormat('ca-ES', {
   timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
 });
@@ -2272,10 +2327,14 @@ function eventMeta(arb) {
   const raw = arb.date;
   const zoned = raw && /(?:Z|[+-]\d\d:\d\d)$/i.test(raw);
   const date = zoned && Number.isFinite(Date.parse(raw)) ? madridKickoff.format(new Date(raw)) + ' · Madrid' : raw;
-  const sport = {soccer:'Futbol', basketball:'Bàsquet', tennis:'Tennis', ice_hockey:'Hoquei sobre gel'}[arb.sport] || arb.sport;
-  const phase = {live:'En directe', prematch:'Prematch'}[arb.phase];
-  return [sport === 'unknown' ? null : sport, arb.competition || arb.competition_name || arb.competition_id, date, phase]
-    .filter(Boolean).map(s => `<span>${escapeHtml(s)}</span>`).join('');
+  const sport = sportLabel(arb.sport);
+  const capturedLive = canonicalSport(arb.phase) === 'live' || String(arb.phase || '').toLowerCase() === 'live';
+  const newestCapture = Math.max(...(arb.legs || []).map(l => Date.parse(l.captured_at || '') || 0));
+  const currentVerified = capturedLive && newestCapture > 0 && Date.now() - newestCapture <= 60000;
+  const phase = capturedLive ? `Captura: En directe · Estat actual: ${currentVerified ? 'en curs' : 'per confirmar'}`
+    : String(arb.phase || '').toLowerCase() === 'prematch' ? 'Abans del partit' : null;
+  return [sport, arb.competition || arb.competition_name || arb.competition_id, date, phase]
+    .filter(Boolean).map(v => `<span>${escapeHtml(v)}</span>`).join('');
 }
 
 window.arbitrageRegistry = {};
@@ -3234,11 +3293,11 @@ function renderArbitrage() {
     const prevSport = fSportEl.value || 'all';
     const sportsSet = Array.from(new Set(
       [...verifiedFreshSurebets, ...potentiallyStaleSurebets, ...recentHistoricalSurebets, ...nearArbs]
-        .map(a => (a.sport || '').toLowerCase())
+        .map(a => canonicalSport(a.sport))
         .filter(Boolean)
-    )).sort();
+    )).sort((a,b) => sportLabel(a).localeCompare(sportLabel(b), 'ca'));
     fSportEl.innerHTML = '<option value="all">Tots els esports</option>' +
-      sportsSet.map(sp => `<option value="${escapeHtml(sp)}">${escapeHtml(sp)}</option>`).join('');
+      sportsSet.map(sp => `<option value="${escapeHtml(sp)}">${escapeHtml(sportLabel(sp))}</option>`).join('');
     if (sportsSet.includes(prevSport)) fSportEl.value = prevSport;
   }
   const fBookie = fBookieEl ? fBookieEl.value : 'all';
@@ -3251,7 +3310,7 @@ function renderArbitrage() {
       const legs = a.legs || [];
       if (!legs.some(l => (l.bookmaker || '').toLowerCase() === fBookie)) return false;
     }
-    if (fSport !== 'all' && (a.sport || '').toLowerCase() !== fSport) return false;
+    if (fSport !== 'all' && canonicalSport(a.sport) !== fSport) return false;
     if (fPhase !== 'all' && (a.phase || '').toLowerCase() !== fPhase) return false;
     if (!isNear && !isNaN(fMinRoi) && Number(a.profit_pct || 0) < fMinRoi) return false;
     return true;
@@ -3326,6 +3385,7 @@ function renderArbitrage() {
     window.arbitrageRegistry[arbKey] = arb;
 
     const legs = arb.legs || [];
+    const theoreticalRoi = Number(arb.profit_pct || 0);
     const legAges = (arb._dynamicFreshness || computeDynamicFreshness(arb)).legAges || [];
     const [badgeClass, badgeText, cardGlowClass] = {
       fresh: ['arb-badge-profit', 'Captura recent · ≤60 s', 'arb-card-surebet'],
@@ -3378,9 +3438,10 @@ function renderArbitrage() {
           <div>
             <div class="sim-meta">${eventMeta(arb)}</div>
             <h3 class="arb-matchup-title">${escapeHtml(arb.matchup)}</h3>
-            <div class="arb-market-name">🎯 ${escapeHtml(arb.market_name)}</div>
+            <div class="arb-market-name">🎯 ${escapeHtml(marketLabel(arb.market_name))}</div>
           </div>
           <div class="arb-badge-container">
+            <div class="arb-roi-highlight"><span>ROI teòric</span><strong>${theoreticalRoi > 0 ? '+' : ''}${theoreticalRoi.toLocaleString('ca-ES',{maximumFractionDigits:2})} %</strong></div>
             <span class="arb-badge ${badgeClass}">${badgeText}</span>
           </div>
         </div>
@@ -3392,9 +3453,10 @@ function renderArbitrage() {
         <div class="sim-controls">${simControls()}</div>
         <div class="arb-card-footer">
           <div class="arb-summary-stats">
+
             <div class="arb-summary-item"><span class="arb-sum-lbl">Desemborsament</span><strong data-total></strong></div>
             <div class="arb-summary-item"><span class="arb-sum-lbl">Benefici mínim</span><strong data-profit></strong></div>
-            <div class="arb-summary-item"><span class="arb-sum-lbl">Rendibilitat efectiva</span><strong data-roi></strong></div>
+            <div class="arb-summary-item"><span class="arb-sum-lbl">ROI efectiu</span><strong data-roi></strong></div>
           </div>
           <div class="arb-card-actions">
             <button class="btn-copy-arb" onclick="copyArbitrageInstructions('${arbKey}')" title="Copia els imports i els resultats simulats">
@@ -3471,7 +3533,7 @@ function mapSupabaseSurebetRow(row) {
   return {
     id: row.opportunity_key || row.id,
     matchup: row.matchup || 'Esdeveniment',
-    market_name: row.market_key || '1X2',
+    market_name: marketLabel(row.market_key || '1X2'),
     sport: row.sport || null,
     competition: row.competition || '',
     phase: row.phase || null,
@@ -3482,7 +3544,7 @@ function mapSupabaseSurebetRow(row) {
     settlement_rules: Array.isArray(row.settlement_rules) ? row.settlement_rules : [],
     legs: legs.map(l => ({
       bookmaker: l.bookmaker,
-      selection: l.outcome_label || l.selection,
+      selection: (l.outcome_label || l.selection || '').replace(/\bDRAW\b/gi, 'Empat'),
       odd: Number(l.odd),
       url: l.url || '',
       max_stake: l.max_stake ?? null,
@@ -7151,6 +7213,10 @@ function renderRecommendationsTab(dt) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    canonicalSport,
+    sportLabel,
+    marketLabel,
+    eventMeta,
     roundCommercial,
     normalizeBankroll,
     getOperatorInfo,

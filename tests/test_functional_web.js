@@ -11,6 +11,9 @@ const path = require('path');
 
 // Carregar funcions de producció des de web/app.js
 const {
+  canonicalSport,
+  sportLabel,
+  marketLabel,
   roundCommercial,
   normalizeBankroll,
   getOperatorInfo,
@@ -26,6 +29,18 @@ const {
 } = require('../web/app.js');
 
 console.log('Iniciant bateria de proves funcionals de frontend (Node.js)...');
+
+console.log('-> Normalització d’esports i noms visibles...');
+assert.strictEqual(canonicalSport('soccer'), 'soccer');
+assert.strictEqual(canonicalSport('football'), 'soccer');
+assert.strictEqual(canonicalSport('ice-hockey'), 'ice_hockey');
+assert.strictEqual(canonicalSport('tennis de taula'), 'table_tennis');
+assert.strictEqual(sportLabel('boxing'), 'Boxa');
+assert.strictEqual(sportLabel('snooker'), 'Billar anglès (snooker)');
+assert.strictEqual(sportLabel('esport-futur'), 'esport-futur');
+assert.strictEqual(marketLabel('MONEYLINE:ft'), 'Guanyador');
+assert.strictEqual(marketLabel('1X2:ft'), 'Resultat del partit');
+
 
 // =============================================================================
 // 1. PROVA DE SANEJAMENT D'ENLLAÇOS I FALLBACK DE WINAMAX
