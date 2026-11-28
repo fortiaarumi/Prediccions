@@ -3466,7 +3466,7 @@ async function syncSurebetMonitorFromSupabase() {
       if (quotaBadge && qRows && qRows.length > 0) {
         const gq = qRows[0];
         const gUsed = (gq.internal_used || 0) + (gq.external_used || 0);
-        const gStop = gq.preventive_global_stop || 480;
+        const gStop = gq.preventive_global_stop || 4800;
         const verif = gq.shared_quota_verified ? 'verificada' : 'estimada';
         const stateTag = gq.queries_enabled ? '' : ' · ATURADA';
         quotaBadge.textContent = `Bet365 (MoviOdds): ${gUsed}/${gStop} crèdits (${verif}${stateTag})`;
@@ -3482,8 +3482,8 @@ async function syncSurebetMonitorFromSupabase() {
         if (quotaBadge && st.moviodds_quota) {
           const q = st.moviodds_quota;
           const used = q.estimated_global_used ?? q.local_monthly_used ?? 0;
-          const stop = q.preventive_global_stop ?? 480;
-          const lcap = q.local_monthly_cap ?? 50;
+          const stop = q.preventive_global_stop ?? 4800;
+          const lcap = q.local_monthly_cap ?? 500;
           quotaBadge.textContent = `Bet365 (MoviOdds): ${used}/${stop} crèdits · topall local ${q.local_monthly_used ?? 0}/${lcap}`;
         }
       }
