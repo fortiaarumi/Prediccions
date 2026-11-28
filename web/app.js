@@ -720,7 +720,8 @@ function setupSurebetAgentControls() {
             const agent = data[0];
             const lastHb = agent.last_heartbeat ? new Date(agent.last_heartbeat).getTime() : 0;
             const ageSec = Math.max(0, (Date.now() - lastHb) / 1000);
-            if (agent.is_active && ageSec <= 60) {
+            if (agent.is_active && ageSec <= 90) {
+              syncSurebetMonitorFromSupabase();
               isAgentOnline = true;
               if (agentBadgeText) agentBadgeText.textContent = `PC Windows: 🟢 En línia (${agent.agent_name} · fa ${Math.round(ageSec)}s)`;
               if (pulseDot) {
@@ -2137,6 +2138,46 @@ function getOperatorInfo(bookmaker, rawUrl) {
     ].includes(clean);
   }
 
+  if (b.includes('paf')) {
+    tagClass = 'arb-tag-bet365';
+    icon = '🟢';
+    name = 'PAF';
+    btnClass = 'btn-arb-leg-bet365';
+    hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
+    actionLabel = hasValidUrl ? 'Apostar a PAF ↗' : 'Sense enllaç directe';
+    if (!hasValidUrl) validUrl = '';
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+  }
+  if (b.includes('jokerbet')) {
+    tagClass = 'arb-tag-generic';
+    icon = '🟡';
+    name = 'Jokerbet';
+    btnClass = 'btn-arb-leg-generic';
+    hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
+    actionLabel = hasValidUrl ? 'Apostar a Jokerbet ↗' : 'Sense enllaç directe';
+    if (!hasValidUrl) validUrl = '';
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+  }
+  if (b.includes('betfair')) {
+    tagClass = 'arb-tag-generic';
+    icon = '🟠';
+    name = 'Betfair SB';
+    btnClass = 'btn-arb-leg-generic';
+    hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
+    actionLabel = hasValidUrl ? 'Apostar a Betfair ↗' : 'Sense enllaç directe';
+    if (!hasValidUrl) validUrl = '';
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+  }
+  if (b.includes('william')) {
+    tagClass = 'arb-tag-betway';
+    icon = '🔵';
+    name = 'William Hill';
+    btnClass = 'btn-arb-leg-betway';
+    hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
+    actionLabel = hasValidUrl ? 'Apostar a William Hill ↗' : 'Sense enllaç directe';
+    if (!hasValidUrl) validUrl = '';
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+  }
   if (b.includes('winamax')) {
     tagClass = 'arb-tag-winamax';
     icon = '🔴';
@@ -2689,8 +2730,12 @@ function renderArbitrage() {
   if (bookmakersBar) {
     const bookies = [
       { key: 'winamax', name: 'Winamax', icon: '🔴', tagClass: 'arb-tag-winamax' },
-      { key: 'bet365', name: 'Bet365', icon: '🟢', tagClass: 'arb-tag-bet365' },
-      { key: 'betway', name: 'Betway', icon: '⚫', tagClass: 'arb-tag-betway' }
+      { key: 'betway', name: 'Betway', icon: '⚫', tagClass: 'arb-tag-betway' },
+      { key: 'paf', name: 'PAF', icon: '🟢', tagClass: 'arb-tag-bet365' },
+      { key: 'jokerbet', name: 'Jokerbet', icon: '🟡', tagClass: 'arb-tag-generic' },
+      { key: 'betfair_sportsbook', name: 'Betfair SB', icon: '🟠', tagClass: 'arb-tag-generic' },
+      { key: 'williamhill', name: 'William Hill', icon: '🔵', tagClass: 'arb-tag-betway' },
+      { key: 'bet365', name: 'Bet365 (MoviOdds)', icon: '🟢', tagClass: 'arb-tag-bet365' }
     ];
 
     const cardsHtml = bookies.map(b => {
@@ -2931,7 +2976,7 @@ function renderArbitrage() {
     }
 
     // Exclusió de partits ja començats o finalitzats
-    if (arb.date) {
+    if (arb.date && (arb.phase || '').toLowerCase() !== 'live') {
       const mMs = parseMatchDateToMs(arb.date);
       if (mMs && mMs < nowMs) {
         return { tier: 'EXCLUDED', ageMax: 99999, skew: 0, legAges: [], isPastMatch: true };
@@ -2994,6 +3039,42 @@ function renderArbitrage() {
     a._dynamicFreshness = freshMeta;
     return freshMeta.tier !== 'EXCLUDED';
   });
+
+  // Filtres multi-casa, esport, fase i ROI mínim
+  const fBookieEl = document.getElementById('arb-filter-bookmaker');
+  const fSportEl = document.getElementById('arb-filter-sport');
+  const fPhaseEl = document.getElementById('arb-filter-phase');
+  const fMinRoiEl = document.getElementById('arb-filter-min-roi');
+  if (fSportEl) {
+    const prevSport = fSportEl.value || 'all';
+    const sportsSet = Array.from(new Set(
+      [...verifiedFreshSurebets, ...potentiallyStaleSurebets, ...recentHistoricalSurebets, ...nearArbs]
+        .map(a => (a.sport || '').toLowerCase())
+        .filter(Boolean)
+    )).sort();
+    fSportEl.innerHTML = '<option value="all">Tots els esports</option>' +
+      sportsSet.map(sp => `<option value="${sp}">${sp}</option>`).join('');
+    if (sportsSet.includes(prevSport)) fSportEl.value = prevSport;
+  }
+  const fBookie = fBookieEl ? fBookieEl.value : 'all';
+  const fSport = fSportEl ? fSportEl.value : 'all';
+  const fPhase = fPhaseEl ? fPhaseEl.value : 'all';
+  const fMinRoi = fMinRoiEl ? parseFloat(fMinRoiEl.value) : 0;
+
+  function passesArbFilters(a, isNear) {
+    if (fBookie !== 'all') {
+      const legs = a.legs || [];
+      if (!legs.some(l => (l.bookmaker || '').toLowerCase() === fBookie)) return false;
+    }
+    if (fSport !== 'all' && (a.sport || '').toLowerCase() !== fSport) return false;
+    if (fPhase !== 'all' && (a.phase || 'prematch').toLowerCase() !== fPhase) return false;
+    if (!isNear && !isNaN(fMinRoi) && Number(a.profit_pct || 0) < fMinRoi) return false;
+    return true;
+  }
+  verifiedFreshSurebets = verifiedFreshSurebets.filter(a => passesArbFilters(a, false));
+  potentiallyStaleSurebets = potentiallyStaleSurebets.filter(a => passesArbFilters(a, false));
+  recentHistoricalSurebets = recentHistoricalSurebets.filter(a => passesArbFilters(a, false));
+  nearArbs = nearArbs.filter(a => passesArbFilters(a, true));
 
   // Filtre per cerca de text
   if (currentSearch) {
@@ -3248,6 +3329,81 @@ function renderArbitrage() {
   }
 }
 window.renderArbitrage = renderArbitrage;
+
+function mapSupabaseSurebetRow(row) {
+  const legs = Array.isArray(row.bookmakers) ? row.bookmakers : [];
+  return {
+    id: row.opportunity_key || row.id,
+    matchup: row.matchup || 'Esdeveniment',
+    market_name: row.market_key || '1X2',
+    sport: row.sport || 'soccer',
+    competition: row.competition || '',
+    phase: row.phase || 'prematch',
+    date: row.start_time_utc || null,
+    profit_pct: Number(row.net_roi_pct || 0),
+    margin_pct: Number(row.gross_margin_pct || 100),
+    warnings: Array.isArray(row.warnings) ? row.warnings : [],
+    settlement_rules: Array.isArray(row.settlement_rules) ? row.settlement_rules : [],
+    legs: legs.map(l => ({
+      bookmaker: l.bookmaker,
+      selection: l.outcome_label || l.selection,
+      odd: Number(l.odd),
+      url: l.url || '',
+      max_stake: l.max_stake ?? null,
+      commission_rate: Number(l.commission_rate || 0),
+      is_boosted: Boolean(l.is_boosted),
+      boost_label: l.boost_label || null,
+      settlement_rule: l.settlement_rule || null,
+      captured_at: l.captured_at || row.detected_at
+    })),
+    is_synthetic: Boolean(row.is_synthetic)
+  };
+}
+
+async function syncSurebetMonitorFromSupabase() {
+  if (!window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url || !window.SUPABASE_CONFIG.userJwt) return;
+  const base = window.SUPABASE_CONFIG.url.replace(/\/$/, '');
+  const headers = {
+    'apikey': window.SUPABASE_CONFIG.publishableKey,
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${window.SUPABASE_CONFIG.userJwt}`
+  };
+  try {
+    const [stResp, vResp] = await Promise.all([
+      fetch(`${base}/rest/v1/surebet_monitor_state?select=*&order=updated_at.desc&limit=1`, { headers, cache: 'no-store' }),
+      fetch(`${base}/rest/v1/v_active_surebets?select=*`, { headers, cache: 'no-store' })
+    ]);
+    if (stResp.ok) {
+      const stRows = await stResp.json();
+      if (stRows && stRows.length > 0 && appData && appData.arbitrage) {
+        const st = stRows[0];
+        if (st.bookmakers_status) appData.arbitrage.bookmakers_status = st.bookmakers_status;
+        if (st.summary && st.summary.last_generation) appData.arbitrage.last_generation = st.summary.last_generation;
+        const quotaBadge = document.getElementById('moviodds-quota-status-text');
+        if (quotaBadge && st.moviodds_quota) {
+          const q = st.moviodds_quota;
+          const used = q.estimated_global_used ?? q.local_monthly_used ?? 0;
+          const stop = q.preventive_global_stop ?? 480;
+          const lcap = q.local_monthly_cap ?? 50;
+          quotaBadge.textContent = `Bet365 (MoviOdds): ${used}/${stop} crèdits · topall local ${q.local_monthly_used ?? 0}/${lcap}`;
+        }
+      }
+    }
+    if (vResp.ok) {
+      const vRows = await vResp.json();
+      if (appData && appData.arbitrage) {
+        const mapped = (vRows || []).filter(r => !r.is_synthetic).map(mapSupabaseSurebetRow);
+        appData.arbitrage.surebets = mapped.filter(m => m.profit_pct > 0);
+        appData.arbitrage.near_arbs = mapped.filter(m => m.profit_pct <= 0);
+        renderArbitrage();
+      }
+    }
+  } catch (err) {
+    console.warn('[SurebetMonitor] Error sincronitzant amb Supabase:', err);
+  }
+}
+window.syncSurebetMonitorFromSupabase = syncSurebetMonitorFromSupabase;
+
 
 // Temporitzador per a l'envelliment dinàmic en temps real (cada 10s al navegador)
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window._arbitrageAgingInterval) {

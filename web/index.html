@@ -263,7 +263,7 @@
       <div class="section-hero">
         <div>
           <h1 class="section-title">⚡ Surebets & Arbitratge Esportiu</h1>
-          <p class="section-subtitle">Detecció de discrepàncies entre quotes oficials verificades de <strong>Winamax</strong>, <strong>Bet365</strong> i <strong>Betway</strong>. L'arbitratge s'aplica exclusivament quan es disposa de quotes reals simultànies per cobrir totes les opcions del mercat amb retorn positiu garantit.</p>
+          <p class="section-subtitle">Detecció de discrepàncies entre quotes oficials verificades de les <strong>7 cases</strong> (Winamax, Betway, PAF, Jokerbet, Betfair Sportsbook, William Hill i Bet365). L'arbitratge s'aplica exclusivament quan es disposa de quotes reals simultànies per cobrir totes les opcions del mercat amb retorn positiu garantit.</p>
         </div>
       </div>
 
@@ -290,9 +290,9 @@
               <span class="agent-pulse-dot" id="agent-pulse-dot"></span>
               <span id="agent-connection-status-text">PC Windows: Desconnectat</span>
             </div>
-            <div class="agent-connection-badge" id="cloud-odds-api-badge" style="border-color: rgba(59, 130, 246, 0.3); background: rgba(59, 130, 246, 0.08);">
+            <div class="agent-connection-badge" id="moviodds-quota-badge" style="border-color: rgba(59, 130, 246, 0.3); background: rgba(59, 130, 246, 0.08);">
               <span class="agent-pulse-dot" id="cloud-pulse-dot" style="background: #3b82f6; box-shadow: 0 0 8px #3b82f6;"></span>
-              <span id="cloud-connection-status-text">Núvol (The Odds API): 🟢 Actiu · 450/450 crèdits</span>
+              <span id="moviodds-quota-status-text">Bet365 (MoviOdds): pendent de sincronització</span>
             </div>
           </div>
         </div>
@@ -374,7 +374,7 @@
               <span class="monitoring-block-icon">⚡</span>
               <div>
                 <h3 class="monitoring-block-title">Bloc A · Monitoratge de Quotes en Temps Real</h3>
-                <p class="monitoring-block-subtitle">Frescor, independència i estat de connexió de les 3 cases d'apostes reals (Winamax, Bet365, Betway)</p>
+                <p class="monitoring-block-subtitle">Frescor, independència i estat de connexió de les 7 cases d'apostes (Winamax, Betway, PAF, Jokerbet, Betfair SB, William Hill i Bet365)</p>
               </div>
             </div>
             <div class="monitoring-block-meta" id="quotes-daemon-meta">
@@ -446,7 +446,7 @@
           <span class="arb-calc-icon">🧮</span>
           <div>
             <div class="arb-calc-heading">Calculadora d'Arbitratge en Temps Real</div>
-            <div class="arb-calc-subheading">Indica el capital total que vols repartir entre les cases d'apostes (Winamax, Bet365, Betway):</div>
+            <div class="arb-calc-subheading">Indica el capital total que vols repartir entre les 7 cases d'apostes:</div>
           </div>
         </div>
         <div class="arb-calc-inputs">
@@ -469,6 +469,35 @@
             <li><strong>Executa primer l'aposta a la casa feble:</strong> Fes l'aposta a la casa amb la cuota més desajustada abans que el mercat corregeixi el preu.</li>
             <li><strong>Verifica les regles del mercat:</strong> Assegura't que les cases computin les mateixes condicions (90 minuts reglamentaris).</li>
           </ul>
+        </div>
+      </div>
+
+      <!-- Barra de filtres multi-casa / esport / fase / ROI -->
+      <div class="arbitrage-calc-bar" id="arb-filters-bar" style="margin-top: 12px; gap: 12px; flex-wrap: wrap;">
+        <div class="arb-calc-inputs" style="flex-wrap: wrap; gap: 10px;">
+          <label for="arb-filter-bookmaker">Casa:</label>
+          <select id="arb-filter-bookmaker" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
+            <option value="all">Totes (7 cases)</option>
+            <option value="winamax">Winamax</option>
+            <option value="betway">Betway</option>
+            <option value="paf">PAF</option>
+            <option value="jokerbet">Jokerbet</option>
+            <option value="betfair_sportsbook">Betfair Sportsbook</option>
+            <option value="williamhill">William Hill</option>
+            <option value="bet365">Bet365 (MoviOdds)</option>
+          </select>
+          <label for="arb-filter-sport">Esport:</label>
+          <select id="arb-filter-sport" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
+            <option value="all">Tots els esports</option>
+          </select>
+          <label for="arb-filter-phase">Fase:</label>
+          <select id="arb-filter-phase" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
+            <option value="all">Prematch + Directe</option>
+            <option value="prematch">Només Prematch</option>
+            <option value="live">Només Directe</option>
+          </select>
+          <label for="arb-filter-min-roi">ROI mín (%):</label>
+          <input type="number" id="arb-filter-min-roi" class="surebet-input" style="width: 78px;" step="0.1" value="0" onchange="if(window.renderArbitrage) window.renderArbitrage();" />
         </div>
       </div>
 
