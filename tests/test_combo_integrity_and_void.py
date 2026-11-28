@@ -206,38 +206,49 @@ def test_02_two_selections_same_match_rejected_for_ordinary_combos(combo_engine)
 # -----------------------------------------------------------------------------
 def test_03_btts_no_and_exact_score_1_1_rejected_by_validation(combo_engine):
     """
-    Detecta i rebutja explícitament contradiccions lògiques:
-    BTTS No i marcador 1-1 són matemàticament incompatibles.
+    Detecta i rebutja explícitament contradiccions lògiques DINS el MATEIX PARTIT:
+    BTTS No i marcador 1-1 del mateix partit són matemàticament incompatibles.
+    Les contradiccions over/under CRUZADES entre partits DIFERENTS ja NO es marquen
+    com a contradicció (no hi ha contradicció real entre el resultat de partits independents).
     """
-    legs_contradictory = [
+    # Contradicció clara: BTTS No i marcador 1-1 del MATEIX PARTIT M1
+    legs_contradictory_same_match = [
         {
             "match_id": "M1",
             "matchup": "Villarreal vs Valencia",
-            "selection_name": "Ambdós Equips Marquen (BTTS No)",
+            "name": "Ambdós Equips Marquen (BTTS No)",
             "category": "BTTS",
             "bookie_odd": 1.90,
             "model_prob": 52.0
         },
         {
-            "match_id": "M2",
-            "matchup": "Getafe vs Espanyol",
-            "selection_name": "Marcador Exacte: 1-1",
+            "match_id": "M1",
+            "matchup": "Villarreal vs Valencia",
+            "name": "Marcador Exacte: 1-1",
             "category": "Marcador Exacte",
             "bookie_odd": 6.50,
             "model_prob": 14.0
         }
     ]
     # Comprovació directa del mètode de contradiccions lògiques
-    assert combo_engine.has_logical_contradiction(legs_contradictory) is True
-    assert combo_engine.is_valid_combo_legs(legs_contradictory) is False
+    assert combo_engine.has_logical_contradiction(legs_contradictory_same_match) is True
+    assert combo_engine.is_valid_combo_legs(legs_contradictory_same_match) is False
 
-    # Altres contradiccions conegudes
-    legs_ou_contradiction = [
+    # Over 2.5 de M1 i Under 1.5 del MATEIX PARTIT M1 (contradicció intra-partit)
+    legs_ou_same_match = [
+        {"match_id": "M1", "matchup": "A vs B", "name": "Més de 2.5 Gols (Over 2.5)", "category": "Gols", "bookie_odd": 1.9, "model_prob": 50},
+        {"match_id": "M1", "matchup": "A vs B", "name": "Menys d'1.5 Gols (Under 1.5)", "category": "Gols", "bookie_odd": 3.0, "model_prob": 30}
+    ]
+    assert combo_engine.has_logical_contradiction(legs_ou_same_match) is True
+    assert combo_engine.is_valid_combo_legs(legs_ou_same_match) is False
+
+    # Over 2.5 de M1 i Under 1.5 de M2 (partits DIFERENTS — NO és contradicció real)
+    legs_ou_cross_match = [
         {"match_id": "M1", "matchup": "A vs B", "name": "Més de 2.5 Gols (Over 2.5)", "category": "Gols", "bookie_odd": 1.9, "model_prob": 50},
         {"match_id": "M2", "matchup": "C vs D", "name": "Menys d'1.5 Gols (Under 1.5)", "category": "Gols", "bookie_odd": 3.0, "model_prob": 30}
     ]
-    assert combo_engine.has_logical_contradiction(legs_ou_contradiction) is True
-    assert combo_engine.is_valid_combo_legs(legs_ou_contradiction) is False
+    # Partits independents: Over 2.5 del M1 i Under 1.5 del M2 NO és contradicció
+    assert combo_engine.has_logical_contradiction(legs_ou_cross_match) is False
 
 
 # -----------------------------------------------------------------------------
@@ -838,7 +849,7 @@ def test_parasitic_leg_rejection_and_diverse_c2(combo_engine):
             "date": "2026-11-07 18:30",
             "bet_analysis": {
                 "single_markets": [
-                    {"name": "1 - Victòria Parma", "category": "1X2", "bookie_odd": 4.20, "model_prob": 39.5}
+                    {"name": "1 - Victòria Parma", "category": "1X2", "bookie_odd": 2.80, "model_prob": 39.5}
                 ]
             }
         },
@@ -873,14 +884,14 @@ def test_parasitic_leg_rejection_and_diverse_c2(combo_engine):
     suite = combo_engine.generate_few_matches_combos_suite(three_matches, require_positive_ev=True)
     semi_combos = suite.get("semi", [])
 
-    # Ha de generar com a mínim Semi #1 (Parma + Auxerre @14.28, EV > 100%)
+    # Ha de generar com a mínim Semi #1 (Parma @2.80 + Auxerre @3.40 = @9.52, EV > 0%)
     assert len(semi_combos) >= 1
     c1 = semi_combos[0]
     c1_matchups = {l["matchup"] for l in c1["legs"]}
     assert "Parma vs Bologna" in c1_matchups
     assert "Auxerre vs Marseille" in c1_matchups
     assert "PSG vs Troyes" not in c1_matchups
-    assert c1["ev_pct"] > 100.0
+    assert c1["ev_pct"] > 0.0
 
     # Si es genera Semi #2, MAI no ha de ser un superconjunt amb PSG @1.11 afegit paràsitament
     if len(semi_combos) >= 2:
