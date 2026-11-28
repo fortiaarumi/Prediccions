@@ -258,303 +258,187 @@
       </div>
     </section>
 
-    <!-- SECTION 3.5: SUREBETS / ARBITRATGE ESPORTIU -->
+    <!-- SECTION 3.5: SUREBETS / ARBITRATGE ESPORTIU (DISSENY MINIMALISTA) -->
     <section class="tab-content" id="section-surebets" role="tabpanel">
-      <div class="section-hero">
-        <div>
-          <h1 class="section-title">⚡ Surebets & Arbitratge Esportiu</h1>
-          <p class="section-subtitle">Detecció de discrepàncies entre quotes oficials verificades de les <strong>7 cases</strong> (Winamax, Betway, PAF, Jokerbet, Betfair Sportsbook, William Hill i Bet365). L'arbitratge s'aplica exclusivament quan es disposa de quotes reals simultànies per cobrir totes les opcions del mercat amb retorn positiu garantit.</p>
-        </div>
-      </div>
-
-      <!-- Avís Visible Obligatori de Volatilitat -->
-      <div class="arb-warning-banner" id="arb-warning-banner">
-        <span class="arb-warning-icon">⚠️</span>
-        <div class="arb-warning-text">
-          <strong>Avís de volatilitat de quotes:</strong> Les quotes poden canviar en qualsevol moment. Comprova manualment totes les quotes i els imports a les cases abans d'apostar.
-        </div>
-      </div>
-
-      <!-- PANELL INTERACTIU DE CONTROL: SUREBET MONITOR LOCAL (AGENT WINDOWS) -->
-      <div class="surebet-agent-panel" id="surebet-agent-panel">
-        <div class="surebet-agent-header">
-          <div class="surebet-agent-title-group">
-            <span class="surebet-agent-icon">🖥️</span>
-            <div>
-              <h3 class="surebet-agent-title">Control de Cerca Remota (Agent Windows)</h3>
-              <p class="surebet-agent-subtitle">Execució d'scrapers en temps real des de la teva IP residencial amb connexió sortint segura.</p>
-            </div>
+      <!-- Capçalera compacta: estat, dispositiu, durada i control -->
+      <header class="sb-header-card surebet-agent-panel" id="surebet-agent-panel">
+        <div class="sb-header-top">
+          <div class="sb-title-block">
+            <h1 class="sb-title">Surebets</h1>
+            <span class="sb-volatility-note">Verifica quotes i imports abans d'apostar</span>
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-            <div class="agent-connection-badge" id="agent-connection-badge">
+          <div class="sb-header-badges">
+            <div class="agent-connection-badge sb-status-chip" id="agent-connection-badge">
               <span class="agent-pulse-dot" id="agent-pulse-dot"></span>
-              <span id="agent-connection-status-text">PC Windows: Desconnectat</span>
+              <span id="agent-connection-status-text">Estat: Desconnectat</span>
             </div>
-            <div class="agent-connection-badge" id="moviodds-quota-badge" style="border-color: rgba(59, 130, 246, 0.3); background: rgba(59, 130, 246, 0.08);">
-              <span class="agent-pulse-dot" id="cloud-pulse-dot" style="background: #3b82f6; box-shadow: 0 0 8px #3b82f6;"></span>
-              <span id="moviodds-quota-status-text">Bet365 (MoviOdds): pendent de sincronització</span>
+            <div class="operator-user-info sb-operator-chip" id="operator-user-info" style="display:none;">
+              <span class="sb-operator-email" id="operator-active-email">--</span>
+              <button id="btn-operator-logout" class="btn-surebet-logout" title="Tancar sessió">Sortir</button>
             </div>
           </div>
         </div>
 
-        <!-- PANELL D'AUTENTICACIÓ OPERADOR SUPABASE -->
+        <!-- Formulari d'autenticació (ocult automàticament quan la sessió està iniciada) -->
         <div class="operator-auth-container" id="operator-auth-container">
           <div class="operator-login-form" id="operator-login-form">
             <div class="operator-auth-inputs">
-              <span class="auth-icon">🔐</span>
-              <input type="email" id="operator-email-input" placeholder="Correu operador (ex: fortiaarumi@gmail.com)" class="surebet-input" autocomplete="username" />
+              <input type="email" id="operator-email-input" placeholder="Correu operador" class="surebet-input" autocomplete="username" />
               <input type="password" id="operator-password-input" placeholder="Contrasenya" class="surebet-input" autocomplete="current-password" />
-              <button id="btn-operator-login" class="btn-surebet-action btn-surebet-login">
-                <span>🔑</span> Iniciar Sessió
-              </button>
+              <button id="btn-operator-login" class="btn-surebet-action btn-surebet-login">Iniciar sessió</button>
             </div>
             <div id="operator-login-error" class="operator-error-text" style="display:none;"></div>
           </div>
-          <div class="operator-user-info" id="operator-user-info" style="display:none;">
-            <div class="operator-badge-group">
-              <span class="operator-status-badge">👤 Operador: <strong id="operator-active-email">--</strong></span>
-              <span class="operator-role-badge">Rol: Operator (Actiu)</span>
-            </div>
-            <button id="btn-operator-logout" class="btn-surebet-logout" title="Tancar sessió">
-              Tancar sessió
-            </button>
-          </div>
         </div>
 
-        <div class="surebet-agent-controls-row">
-          <div class="surebet-control-group">
-            <label for="surebet-device-select">💻 Dispositiu executor:</label>
+        <!-- Controls principals d'execució -->
+        <div class="sb-controls-row surebet-agent-controls-row">
+          <div class="sb-field">
+            <label for="surebet-device-select">Dispositiu</label>
             <select id="surebet-device-select" class="surebet-select">
               <option value="">Automàtic (qualsevol disponible)</option>
             </select>
           </div>
-
-          <div class="surebet-control-group">
-            <label for="surebet-duration-select">⏱️ Durada de cerca:</label>
+          <div class="sb-field">
+            <label for="surebet-duration-select">Durada</label>
             <select id="surebet-duration-select" class="surebet-select">
-              <option value="60">1 minut (Proves ràpides)</option>
-              <option value="120" selected>2 minuts</option>
-              <option value="300">5 minuts</option>
-              <option value="600">10 minuts (Recomanat)</option>
-              <option value="900">15 minuts</option>
-              <option value="1800">30 minuts</option>
+              <option value="60">1 min (prova)</option>
+              <option value="120" selected>2 min</option>
+              <option value="300">5 min</option>
+              <option value="600">10 min</option>
+              <option value="900">15 min</option>
+              <option value="1800">30 min</option>
               <option value="3600">1 hora</option>
               <option value="7200">2 hores</option>
               <option value="14400">4 hores</option>
               <option value="28800">8 hores</option>
-              <option value="0" id="surebet-duration-continuous-opt">∞ Continu (fins aturada manual)</option>
+              <option value="0" id="surebet-duration-continuous-opt">Continu (fins aturada)</option>
             </select>
           </div>
-
-          <div class="surebet-btn-group">
-            <button id="btn-start-surebet-search" class="btn-surebet-action btn-surebet-start">
-              <span>🔍</span> Buscar surebets
-            </button>
-            <button id="btn-stop-surebet-search" class="btn-surebet-action btn-surebet-stop" disabled>
-              <span>🛑</span> Aturar cerca
-            </button>
+          <div class="sb-actions surebet-btn-group">
+            <button id="btn-start-surebet-search" class="btn-surebet-action btn-surebet-start">Iniciar cerca</button>
+            <button id="btn-stop-surebet-search" class="btn-surebet-action btn-surebet-stop" disabled>Aturar</button>
           </div>
         </div>
 
-        <!-- TARGETA D'ESTAT DE LA FEINA EN CURS -->
-        <div class="surebet-job-status-card" id="surebet-job-status-card">
-          <div class="job-status-col">
-            <span class="job-status-label">Estat de la feina</span>
-            <span class="job-status-val" id="surebet-job-state">En repòs (Sense cerca activa)</span>
+        <!-- Barra d'estat compacta de la sessió activa -->
+        <div class="sb-session-strip surebet-job-status-card" id="surebet-job-status-card">
+          <div class="sb-stat-item">
+            <span class="sb-stat-label">Estat</span>
+            <span class="sb-stat-val" id="surebet-job-state">En repòs</span>
           </div>
-          <div class="job-status-col">
-            <span class="job-status-label">Temps transcorregut</span>
-            <span class="job-status-val" id="surebet-job-timer">--:--</span>
+          <div class="sb-stat-item">
+            <span class="sb-stat-label">Temps</span>
+            <span class="sb-stat-val" id="surebet-job-timer">--:--</span>
           </div>
-          <div class="job-status-col">
-            <span class="job-status-label">Oportunitats en finestra (≤30m)</span>
-            <span class="job-status-val" id="surebet-job-opps">0 actives</span>
+          <div class="sb-stat-item">
+            <span class="sb-stat-label">Dispositiu</span>
+            <span class="sb-stat-val" id="surebet-active-device-label">Cap</span>
           </div>
-          <div class="job-status-col">
-            <span class="job-status-label">Dispositiu actiu</span>
-            <span class="job-status-val" id="surebet-active-device-label">Cap</span>
+          <div class="sb-stat-item">
+            <span class="sb-stat-label">Actives</span>
+            <span class="sb-stat-val" id="surebet-job-opps">0 actives</span>
           </div>
-          <div class="job-status-col">
-            <span class="job-status-label">Sessió ID</span>
-            <span class="job-status-val job-status-code" id="surebet-job-id">Cap</span>
+          <div class="sb-stat-item sb-stat-id">
+            <span class="sb-stat-label">Sessió</span>
+            <span class="sb-stat-val job-status-code" id="surebet-job-id">Cap</span>
           </div>
         </div>
+      </header>
+
+      <!-- Barra compacta de filtres + Calculadora desplegable -->
+      <div class="sb-toolbar">
+        <div class="sb-filters" id="arb-filters-bar">
+          <div class="sb-filter-item">
+            <label for="arb-filter-bookmaker">Casa</label>
+            <select id="arb-filter-bookmaker" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
+              <option value="all">Totes (7)</option>
+              <option value="winamax">Winamax</option>
+              <option value="betway">Betway</option>
+              <option value="paf">PAF</option>
+              <option value="jokerbet">Jokerbet</option>
+              <option value="betfair_sportsbook">Betfair SB</option>
+              <option value="williamhill">William Hill</option>
+              <option value="bet365">Bet365 (MoviOdds)</option>
+            </select>
+          </div>
+          <div class="sb-filter-item">
+            <label for="arb-filter-sport">Esport</label>
+            <select id="arb-filter-sport" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
+              <option value="all">Tots</option>
+            </select>
+          </div>
+          <div class="sb-filter-item">
+            <label for="arb-filter-phase">Fase</label>
+            <select id="arb-filter-phase" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
+              <option value="all">Totes</option>
+              <option value="prematch">Prematch</option>
+              <option value="live">Directe</option>
+            </select>
+          </div>
+          <div class="sb-filter-item sb-filter-roi">
+            <label for="arb-filter-min-roi">ROI mín %</label>
+            <input type="number" id="arb-filter-min-roi" class="surebet-input" step="0.1" value="0" onchange="if(window.renderArbitrage) window.renderArbitrage();" />
+          </div>
+        </div>
+
+        <details class="sb-calc-drawer" id="arb-calc-drawer">
+          <summary class="sb-calc-summary">Calculadora d'imports</summary>
+          <div class="sb-calc-body">
+            <label for="arb-total-stake">Capital total (€)</label>
+            <div class="sb-calc-row">
+              <input type="number" id="arb-total-stake" class="surebet-input" min="2" step="1" value="100" />
+              <button class="arb-btn-recalc" id="arb-btn-recalc">Recalcular</button>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <!-- Panell de Transparència i Monitoratge del Sistema (Bloc A: Surebets | Bloc B: GitHub Actions) -->
-      <div class="system-monitoring-panel" id="system-monitoring-panel">
-        <!-- BLOC A: MONITORATGE DE QUOTES EN TEMPS REAL -->
-        <div class="monitoring-block monitoring-block-quotes" id="monitoring-block-quotes">
-          <div class="monitoring-block-header">
-            <div class="monitoring-block-title-group">
-              <span class="monitoring-block-icon">⚡</span>
-              <div>
-                <h3 class="monitoring-block-title">Bloc A · Monitoratge de Quotes en Temps Real</h3>
-                <p class="monitoring-block-subtitle">Frescor, independència i estat de connexió de les 7 cases d'apostes (Winamax, Betway, PAF, Jokerbet, Betfair SB, William Hill i Bet365)</p>
-              </div>
-            </div>
-            <div class="monitoring-block-meta" id="quotes-daemon-meta">
-              <span class="daemon-pulse-dot" style="background: #94a3b8; box-shadow: none;"></span>
-              <span id="quotes-daemon-status-text">Snapshot emmagatzemat (Monitoratge sota demanda pendent)</span>
-            </div>
-          </div>
-
-          <div class="arbitrage-bookmakers-bar" id="arbitrage-bookmakers-bar">
-            <!-- 3 targetes detallades generades dinàmicament per JS amb estat, timestamps i recompte de quotes -->
-          </div>
-
-          <div class="monitoring-timestamps-legend">
-            <div class="ts-legend-item">
-              <span class="ts-legend-pill">⏱️ Consulta:</span>
-              <span>Inici i fi de la petició de quotes pel procés monitor independent.</span>
-            </div>
-            <div class="ts-legend-item">
-              <span class="ts-legend-pill">📡 Resposta HTTP:</span>
-              <span>Hora de recepció de dades del servidor de la casa d'apostes (no hora de canvi de quota per la casa).</span>
-            </div>
-            <div class="ts-legend-item">
-              <span class="ts-legend-pill">💾 data.json:</span>
-              <span id="legend-data-json-timestamp" data-live-timestamp="" data-time-prefix="generat">Carregant...</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- BLOC B: ESTAT DE L'ÚLTIMA EXECUCIÓ DE GITHUB ACTIONS (PIPELINE GENERAL) -->
-        <div class="monitoring-block monitoring-block-pipeline" id="monitoring-block-pipeline">
-          <div class="monitoring-block-header">
-            <div class="monitoring-block-title-group">
-              <span class="monitoring-block-icon">🔄</span>
-              <div>
-                <h3 class="monitoring-block-title">Bloc B · Actualització General del Model (GitHub Actions)</h3>
-                <p class="monitoring-block-subtitle">Workflow diari (<code>daily_pipeline.yml</code>): resultats finals, gols, rànquings Elo, designacions CTA/PGMOL i combinades</p>
-              </div>
-            </div>
-            <div class="pipeline-overall-badge" id="pipeline-overall-badge">
-              <!-- Píndola d'estat general (Verd: Èxit, Groc: Parcial, Vermell: Fallada) -->
-            </div>
-          </div>
-
-          <!-- Mètriques de l'última execució del pipeline -->
-          <div class="pipeline-summary-bar" id="pipeline-summary-bar">
-            <!-- Generat dinàmicament per JS: data/hora, temps transcorregut, estat, durada, última correcta vs intent -->
-          </div>
-
-          <!-- Desglossament de tasques individuals -->
-          <div class="pipeline-tasks-container">
-            <div class="pipeline-tasks-header">
-              <span>Desglossament de tasques operatives del cicle diari:</span>
-            </div>
-            <div class="pipeline-tasks-grid" id="pipeline-tasks-grid">
-              <!-- Targetes de tasques generades per JS -->
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Hero KPI Banner -->
-      <div class="arbitrage-hero-banner" id="arbitrage-hero-banner">
-        <!-- Generat per JS -->
-      </div>
-
-      <!-- Interactive Stake Calculator Bar -->
-      <div class="arbitrage-calc-bar">
-        <div class="arb-calc-title">
-          <span class="arb-calc-icon">🧮</span>
-          <div>
-            <div class="arb-calc-heading">Calculadora d'Arbitratge en Temps Real</div>
-            <div class="arb-calc-subheading">Indica el capital total que vols repartir entre les 7 cases d'apostes:</div>
-          </div>
-        </div>
-        <div class="arb-calc-inputs">
-          <label for="arb-total-stake">Inversió total:</label>
-          <div class="arb-input-box">
-            <input type="number" id="arb-total-stake" min="2" step="1" value="100" />
-            <span class="currency-symbol">€</span>
-          </div>
-          <button class="arb-btn-recalc" id="arb-btn-recalc">⚡ Recalcular Apostes</button>
-        </div>
-      </div>
-
-      <!-- Anti-Limitation Warning / Safety Tips -->
-      <div class="arbitrage-tips-card">
-        <div class="arb-tip-icon">🛡️</div>
-        <div class="arb-tip-content">
-          <div class="arb-tip-title">Consells Professionals Anti-Limitació (Normativa DGOJ)</div>
-          <ul class="arb-tip-list">
-            <li><strong>Aposta imports rodons:</strong> El sistema arrodoneix automàticament les apostes (ex: 52€ i 48€ en lloc de 51.73€) per no aixecar sospites en els sistemes de control de risc de les cases.</li>
-            <li><strong>Executa primer l'aposta a la casa feble:</strong> Fes l'aposta a la casa amb la cuota més desajustada abans que el mercat corregeixi el preu.</li>
-            <li><strong>Verifica les regles del mercat:</strong> Assegura't que les cases computin les mateixes condicions (90 minuts reglamentaris).</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Barra de filtres multi-casa / esport / fase / ROI -->
-      <div class="arbitrage-calc-bar" id="arb-filters-bar" style="margin-top: 12px; gap: 12px; flex-wrap: wrap;">
-        <div class="arb-calc-inputs" style="flex-wrap: wrap; gap: 10px;">
-          <label for="arb-filter-bookmaker">Casa:</label>
-          <select id="arb-filter-bookmaker" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
-            <option value="all">Totes (7 cases)</option>
-            <option value="winamax">Winamax</option>
-            <option value="betway">Betway</option>
-            <option value="paf">PAF</option>
-            <option value="jokerbet">Jokerbet</option>
-            <option value="betfair_sportsbook">Betfair Sportsbook</option>
-            <option value="williamhill">William Hill</option>
-            <option value="bet365">Bet365 (MoviOdds)</option>
-          </select>
-          <label for="arb-filter-sport">Esport:</label>
-          <select id="arb-filter-sport" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
-            <option value="all">Tots els esports</option>
-          </select>
-          <label for="arb-filter-phase">Fase:</label>
-          <select id="arb-filter-phase" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
-            <option value="all">Prematch + Directe</option>
-            <option value="prematch">Només Prematch</option>
-            <option value="live">Només Directe</option>
-          </select>
-          <label for="arb-filter-min-roi">ROI mín (%):</label>
-          <input type="number" id="arb-filter-min-roi" class="surebet-input" style="width: 78px;" step="0.1" value="0" onchange="if(window.renderArbitrage) window.renderArbitrage();" />
-        </div>
-      </div>
-
-      <!-- Surebets Grid -->
+      <!-- Contingut principal: Surebets -->
       <div class="arbitrage-grid-wrapper">
-        <!-- Nivell 1: Recentment Verificada (≤60s) -->
         <div class="arb-section-header">
-          <h2 class="arb-section-heading">🔥 Surebets Verificades Recentment (≤60s)</h2>
+          <h2 class="arb-section-heading">Recents (≤60s)</h2>
           <span class="arb-section-count" id="surebets-count-badge">0 oportunitats</span>
         </div>
-        <div class="arbitrage-grid" id="surebets-container">
-          <!-- Generat per JS -->
-        </div>
+        <div class="arbitrage-grid" id="surebets-container"></div>
 
-        <!-- Nivell 2: Potencialment Desactualitzada (1–5 min) -->
-        <div class="arb-section-header stale-arb-header" id="stale-arbs-header" style="margin-top: 36px;">
-          <h2 class="arb-section-heading" style="color: #fbbf24;">⚠️ Surebets Potencialment Desactualitzades (1–5 min)</h2>
+        <div class="arb-section-header stale-arb-header" id="stale-arbs-header" style="margin-top: 24px;">
+          <h2 class="arb-section-heading">Per revisar (1–5 min)</h2>
           <span class="arb-section-count" id="stale-arbs-count-badge">0 oportunitats</span>
         </div>
-        <div class="arbitrage-grid" id="stale-arbs-container">
-          <!-- Generat per JS -->
-        </div>
+        <div class="arbitrage-grid" id="stale-arbs-container"></div>
 
-        <!-- Nivell 3: Històrica Recent (5–30 min) -->
-        <div class="arb-section-header historical-arb-header" id="historical-arbs-header" style="margin-top: 36px;">
-          <h2 class="arb-section-heading" style="color: #f97316;">📜 Surebets Històriques Recents (5–30 min)</h2>
+        <div class="arb-section-header historical-arb-header" id="historical-arbs-header" style="margin-top: 24px;">
+          <h2 class="arb-section-heading">Històriques (5–30 min)</h2>
           <span class="arb-section-count" id="historical-arbs-count-badge">0 oportunitats</span>
         </div>
-        <div class="arbitrage-grid" id="historical-arbs-container">
-          <!-- Generat per JS -->
-        </div>
+        <div class="arbitrage-grid" id="historical-arbs-container"></div>
 
-        <!-- Secció 4: Monitorització de Mercat (Quasi-Arbitratge / Marge Estret) -->
-        <div class="arb-section-header near-arb-header" style="margin-top: 36px;">
-          <h2 class="arb-section-heading near-arb-heading">👀 Monitorització de Mercat (Quasi-Arbitratge / Marge Estret)</h2>
+        <div class="arb-section-header near-arb-header" style="margin-top: 24px;">
+          <h2 class="arb-section-heading near-arb-heading">Marge estret (Quasi-arbitratge)</h2>
           <span class="arb-section-count" id="near-arbs-count-badge">0 partits</span>
         </div>
-        <div class="arbitrage-grid" id="near-arbs-container">
-          <!-- Generat per JS -->
-        </div>
+        <div class="arbitrage-grid" id="near-arbs-container"></div>
       </div>
+
+      <!-- Desplegable únic de diagnòstic (tancat per defecte) -->
+      <details class="sb-diagnostics-drawer" id="arb-diagnostics-drawer">
+        <summary class="sb-diagnostics-summary">
+          <span>Diagnòstic del sistema</span>
+          <span class="sb-diag-pills">
+            <span class="sb-diag-pill" id="diag-summary-bookies">Cases: pendent</span>
+            <span class="sb-diag-pill" id="moviodds-quota-status-text">Bet365 (MoviOdds): pendent</span>
+          </span>
+        </summary>
+        <div class="sb-diagnostics-body">
+          <div class="arbitrage-hero-banner" id="arbitrage-hero-banner"></div>
+          <div class="sb-diag-meta-row">
+            <span id="quotes-daemon-status-text">Snapshot local / Supabase</span>
+            <span id="legend-data-json-timestamp" data-live-timestamp="" data-time-prefix="generat"></span>
+          </div>
+          <div class="arbitrage-bookmakers-bar" id="arbitrage-bookmakers-bar"></div>
+        </div>
+      </details>
     </section>
 
     <!-- SECTION 4: COMBINADES RECOMANADES (6 PER LLIGA) -->

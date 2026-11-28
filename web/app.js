@@ -594,13 +594,17 @@ function setupSurebetAgentControls() {
   // -------------------------------------------------------------
   // Gestió de Sessió d'Operador (Supabase Auth)
   // -------------------------------------------------------------
+  const operatorAuthContainer = document.getElementById('operator-auth-container');
+
   function updateOperatorAuthUI(userEmail) {
     if (userEmail) {
+      if (operatorAuthContainer) operatorAuthContainer.style.display = 'none';
       if (operatorLoginForm) operatorLoginForm.style.display = 'none';
-      if (operatorUserInfo) operatorUserInfo.style.display = 'flex';
+      if (operatorUserInfo) operatorUserInfo.style.display = 'inline-flex';
       if (operatorActiveEmail) operatorActiveEmail.textContent = userEmail;
       if (operatorLoginError) operatorLoginError.style.display = 'none';
     } else {
+      if (operatorAuthContainer) operatorAuthContainer.style.display = 'block';
       if (operatorLoginForm) operatorLoginForm.style.display = 'block';
       if (operatorUserInfo) operatorUserInfo.style.display = 'none';
       if (operatorActiveEmail) operatorActiveEmail.textContent = '--';
@@ -3009,7 +3013,13 @@ function renderArbitrage() {
     if (legendDataJson && lastGen) {
       legendDataJson.setAttribute('data-live-timestamp', lastGen);
       legendDataJson.textContent = `${lastGenStr} (${formatRelativeTime(lastGen)})`;
+  
+    const diagBookiesSummary = document.getElementById('diag-summary-bookies');
+    if (diagBookiesSummary) {
+      const activeCount = bookies.filter(b => ((bStatus[b.key] || {}).status || '').toLowerCase() === 'active').length;
+      diagBookiesSummary.textContent = `Cases: ${activeCount}/7 actives`;
     }
+  }
   }
 
   // Renderitzar Bloc B: Pipeline de GitHub Actions
