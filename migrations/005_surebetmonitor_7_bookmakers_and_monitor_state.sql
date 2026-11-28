@@ -210,9 +210,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION reserve_moviodds_credit(INT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION reserve_moviodds_credit(INT) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION reserve_moviodds_credit(INT) TO authenticated;
-REVOKE ALL ON FUNCTION reconcile_moviodds_credit(INT, INT, INT, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION reconcile_moviodds_credit(INT, INT, INT, BOOLEAN) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION reconcile_moviodds_credit(INT, INT, INT, BOOLEAN) TO authenticated;
 
 -- ---------------------------------------------------------------------
@@ -320,6 +320,8 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS create_search_session_v2(INT, VARCHAR);
+DROP FUNCTION IF EXISTS create_search_session_v2(INT, UUID, BOOLEAN);
 CREATE OR REPLACE FUNCTION create_search_session_v2(
     p_duration_seconds INT DEFAULT 600,
     p_target_agent_id UUID DEFAULT NULL,
@@ -479,15 +481,19 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS complete_session(UUID, JSONB);
 CREATE OR REPLACE FUNCTION complete_session(p_session_id UUID, p_summary JSONB DEFAULT '{}'::jsonb)
-RETURNS VOID
+RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
+    v_user_role VARCHAR(20);
     v_agent_id UUID;
 BEGIN
+    SELECT role INTO v_user_role FROM app_users WHERE user_id = auth.uid() AND is_active = true;
+    IF v_user_role IS NULL OR v_user_role != 'agent' THEN RAISE EXCEPTION 'Accés denegat' USING ERRCODE = '42501'; END IF;
     SELECT id INTO v_agent_id FROM daemon_agents WHERE agent_user_id = auth.uid() AND is_active = true;
     IF v_agent_id IS NULL THEN RAISE EXCEPTION 'Accés denegat' USING ERRCODE = '42501'; END IF;
 
@@ -496,18 +502,23 @@ BEGIN
     WHERE id = p_session_id AND claimed_by_agent_id = v_agent_id;
 
     UPDATE daemon_agents SET active_session_id = NULL, device_status = 'ONLINE' WHERE id = v_agent_id;
+    RETURN true;
 END;
 $$;
 
+DROP FUNCTION IF EXISTS cancel_session(UUID);
 CREATE OR REPLACE FUNCTION cancel_session(p_session_id UUID)
-RETURNS VOID
+RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
+    v_user_role VARCHAR(20);
     v_agent_id UUID;
 BEGIN
+    SELECT role INTO v_user_role FROM app_users WHERE user_id = auth.uid() AND is_active = true;
+    IF v_user_role IS NULL OR v_user_role != 'agent' THEN RAISE EXCEPTION 'Accés denegat' USING ERRCODE = '42501'; END IF;
     SELECT id INTO v_agent_id FROM daemon_agents WHERE agent_user_id = auth.uid() AND is_active = true;
     IF v_agent_id IS NULL THEN RAISE EXCEPTION 'Accés denegat' USING ERRCODE = '42501'; END IF;
 
@@ -516,18 +527,23 @@ BEGIN
     WHERE id = p_session_id AND claimed_by_agent_id = v_agent_id;
 
     UPDATE daemon_agents SET active_session_id = NULL, device_status = 'ONLINE' WHERE id = v_agent_id;
+    RETURN true;
 END;
 $$;
 
+DROP FUNCTION IF EXISTS fail_session(UUID, TEXT);
 CREATE OR REPLACE FUNCTION fail_session(p_session_id UUID, p_error_message TEXT DEFAULT 'Error')
-RETURNS VOID
+RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
+    v_user_role VARCHAR(20);
     v_agent_id UUID;
 BEGIN
+    SELECT role INTO v_user_role FROM app_users WHERE user_id = auth.uid() AND is_active = true;
+    IF v_user_role IS NULL OR v_user_role != 'agent' THEN RAISE EXCEPTION 'Accés denegat' USING ERRCODE = '42501'; END IF;
     SELECT id INTO v_agent_id FROM daemon_agents WHERE agent_user_id = auth.uid() AND is_active = true;
     IF v_agent_id IS NULL THEN RAISE EXCEPTION 'Accés denegat' USING ERRCODE = '42501'; END IF;
 
@@ -536,6 +552,7 @@ BEGIN
     WHERE id = p_session_id AND claimed_by_agent_id = v_agent_id;
 
     UPDATE daemon_agents SET active_session_id = NULL, device_status = 'ONLINE' WHERE id = v_agent_id;
+    RETURN true;
 END;
 $$;
 
@@ -662,19 +679,19 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION claim_next_pending_session() FROM PUBLIC;
+REVOKE ALL ON FUNCTION claim_next_pending_session() FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION claim_next_pending_session() TO authenticated;
-REVOKE ALL ON FUNCTION register_agent_device(VARCHAR, VARCHAR, VARCHAR, BOOLEAN, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION register_agent_device(VARCHAR, VARCHAR, VARCHAR, BOOLEAN, BOOLEAN) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION register_agent_device(VARCHAR, VARCHAR, VARCHAR, BOOLEAN, BOOLEAN) TO authenticated;
-REVOKE ALL ON FUNCTION create_search_session_v2(INT, UUID, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION create_search_session_v2(INT, UUID, BOOLEAN) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION create_search_session_v2(INT, UUID, BOOLEAN) TO authenticated;
-REVOKE ALL ON FUNCTION complete_session(UUID, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION complete_session(UUID, JSONB) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION complete_session(UUID, JSONB) TO authenticated;
-REVOKE ALL ON FUNCTION cancel_session(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION cancel_session(UUID) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION cancel_session(UUID) TO authenticated;
-REVOKE ALL ON FUNCTION fail_session(UUID, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION fail_session(UUID, TEXT) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION fail_session(UUID, TEXT) TO authenticated;
-REVOKE ALL ON FUNCTION publish_monitor_cycle(JSONB, JSONB, JSONB, JSONB, INT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION publish_monitor_cycle(JSONB, JSONB, JSONB, JSONB, INT) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION publish_monitor_cycle(JSONB, JSONB, JSONB, JSONB, INT) TO authenticated;
 
 -- ---------------------------------------------------------------------
