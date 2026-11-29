@@ -1241,7 +1241,10 @@ class WebDataExporter:
                     if m_key in existing_match_odds:
                         odds = existing_match_odds[m_key]
 
-            w_has_1x2 = bool(odds and odds.get("matched") and (odds.get("1X2") or {}).get("1"))
+            w_has_1x2 = bool(
+                odds and odds.get("matched") and not odds.get("is_stale")
+                and (odds.get("1X2") or {}).get("1")
+            )
 
             # Les alertes indiquen només disponibilitat/frescor de Winamax.
             if not is_finished and not is_live_match and not match_is_past:
@@ -1255,8 +1258,20 @@ class WebDataExporter:
                     w_status = (odds.get("market_status") or {}).get("1X2") or {}
                     reason = w_status.get("rejection_reason")
                     if not odds or not odds.get("matched"):
-                        alert_type = "UNASSOCIATED_MATCH"
-                        alert_msg = f"Quotes 1X2 de Winamax no disponibles o partit no associat per a {home_data['name']} vs {away_data['name']}."
+                        lookup_status = odds.get("lookup_status")
+                        fetch_error = odds.get("fetch_error")
+                        if lookup_status == "SOURCE_UNAVAILABLE":
+                            alert_type = "WINAMAX_SOURCE_UNAVAILABLE"
+                            alert_msg = (
+                                f"No s'han pogut consultar les quotes de Winamax per a "
+                                f"{home_data['name']} vs {away_data['name']} ({fetch_error or 'font no disponible'})."
+                            )
+                        elif lookup_status == "NO_MATCH_ASSOCIATED":
+                            alert_type = "UNASSOCIATED_MATCH"
+                            alert_msg = f"Winamax ha retornat esdeveniments de {c_name}, però no s'ha pogut associar {home_data['name']} vs {away_data['name']}."
+                        else:
+                            alert_type = "MISSING_1X2"
+                            alert_msg = f"No hi ha quotes 1X2 de Winamax disponibles per a {home_data['name']} vs {away_data['name']}."
                     elif odds.get("is_stale") or w_status.get("stale") or reason == "stale":
                         alert_type = "STALE_ODDS"
                         alert_msg = f"Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit {home_data['name']} vs {away_data['name']}."
@@ -1279,6 +1294,10 @@ class WebDataExporter:
                         "missing_winamax": not w_has_1x2,
                         "is_stale": bool(odds.get("is_stale")),
                         "is_unassociated": not bool(odds.get("matched")),
+                        "winamax_lookup_status": odds.get("lookup_status"),
+                        "winamax_fetch_status": odds.get("fetch_status"),
+                        "winamax_fetch_error": odds.get("fetch_error"),
+                        "winamax_diagnostics": odds.get("diagnostics") or {},
                         "missing_bookmakers": missing_bookies,
                         "message": alert_msg
                     }

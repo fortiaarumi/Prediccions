@@ -12,7 +12,8 @@ def test_genoa_venezia_alias_resolution():
     assert db.find_team_id("Venecia") == "VEN"
 
 def test_winamax_genoa_venezia_detection():
-    w = WinamaxScraper(headless=True)
+    # Aquest test valida fixtures històriques i no ha de dependre d'esdeveniments vigents.
+    w = WinamaxScraper(headless=True, offline=True)
     odds = w.get_match_odds("Genoa", "Venezia", "SERIEA")
     if not odds.get("matched") or not odds.get("1X2"):
         # If Genoa vs Venezia fixture is not currently scheduled/in cache with active odds, verify Genoa alias resolution on cached fixture

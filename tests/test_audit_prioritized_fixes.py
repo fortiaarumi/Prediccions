@@ -782,7 +782,8 @@ def test_19_future_match_real_pipeline_to_all_value_bets():
     db = DatabaseManager('data/laliga.db')
     predictor = MatchPredictor()
     vb_engine = ValueBetEngine(kelly_fraction=0.25)
-    winamax = WinamaxScraper(db=db, force_fresh=True)
+    # Fixture històrica fixada: no dependre de l'horari actual ni d'una quota en directe.
+    winamax = WinamaxScraper(db=db, force_fresh=True, offline=True)
 
     # 1. Recuperar estadístiques reals de SQLite
     h_data = db.get_team_rating('LEC')

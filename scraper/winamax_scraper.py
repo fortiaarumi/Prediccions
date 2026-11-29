@@ -17,6 +17,7 @@ import re
 import time
 import json
 import subprocess
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, Optional, Tuple
@@ -130,7 +131,7 @@ def evaluate_freshness(
         "rejection_reason": "ok"
     }
 
-WINAMAX_TOURNAMENTS = {
+WINAMAX_CATEGORY_IDS = {
     "LALIGA": "32",
     "PREMIER": "1",
     "HYPERMOTION": "32",
@@ -149,6 +150,61 @@ WINAMAX_TOURNAMENT_IDS = {
     "LIGUE1": 4,
     "SERIEA": 33,
 }
+
+# The /sports/1/{id} route takes a Winamax category ID, not a tournament ID.
+# Several competitions share a category (e.g. Premier League and Championship
+# both live under England). Keep the old name as an alias for downstream callers.
+WINAMAX_TOURNAMENTS = WINAMAX_CATEGORY_IDS
+WINAMAX_HTTP_STATUS_MARKER = "__WINAMAX_HTTP_STATUS__:"
+
+_COMPETITION_NAME_ALIASES = {
+    "LALIGA": {"laliga", "laligaeasports", "primeradivision"},
+    "PREMIER": {"premierleague", "premier"},
+    "HYPERMOTION": {"laligahypermotion", "hypermotion", "segundadivision"},
+    "CHAMPIONSHIP": {"championship", "eflchampionship"},
+    "BUNDESLIGA": {"bundesliga", "1bundesliga"},
+    "LIGUE1": {"ligue1", "ligue1ubereats"},
+    "SERIEA": {"seriea", "serieatim"},
+}
+
+
+def _compact_label(value: Any) -> str:
+    """Normalitza una etiqueta per comparar-la sense dependre d'accents o signes."""
+    if value is None:
+        return ""
+    text = unicodedata.normalize("NFKD", str(value).strip().casefold())
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]", "", text)
+
+
+def extract_preloaded_state(html: str) -> Tuple[Optional[Dict[str, Any]], str]:
+    """Extreu PRELOADED_STATE i retorna un diagnòstic explícit en cas d'error."""
+    if not isinstance(html, str) or not html:
+        return None, "EMPTY_RESPONSE"
+
+    prefixes = ("var PRELOADED_STATE = ", "PRELOADED_STATE = ")
+    start = -1
+    for prefix in prefixes:
+        index = html.find(prefix)
+        if index >= 0:
+            start = index + len(prefix)
+            break
+    if start < 0:
+        lower = html[:4000].casefold()
+        if any(marker in lower for marker in ("access denied", "request blocked", "captcha", "error 1015")):
+            return None, "BLOCKED_RESPONSE_BODY"
+        return None, "PRELOADED_STATE_ABSENT"
+
+    try:
+        state, _ = json.JSONDecoder().raw_decode(html[start:])
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return None, "PRELOADED_STATE_INVALID_JSON"
+    if not isinstance(state, dict):
+        return None, "PRELOADED_STATE_NOT_OBJECT"
+    matches = state.get("matches")
+    if not isinstance(matches, dict) or not matches:
+        return state, "missing_or_empty_matches"
+    return state, "ok"
 
 class WinamaxScraper:
     def __init__(
@@ -171,6 +227,8 @@ class WinamaxScraper:
                 self.db = None
         self._tournament_cache: Dict[str, Dict[str, Any]] = {}
         self._match_cache: Dict[str, Dict[str, Any]] = {}
+        self._tournament_fetch_errors: Dict[str, str] = {}
+        self._detail_fetch_error: Optional[str] = None
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.max_odds_age_hours = float(
@@ -179,6 +237,97 @@ class WinamaxScraper:
         )
         self.offline = offline
         self.force_fresh = force_fresh
+
+    @staticmethod
+    def _resolve_tournament_id(state: Dict[str, Any], competition_id: str) -> Optional[str]:
+        """Resolució per metadades Winamax; evita confondre categoria i torneig."""
+        aliases = _COMPETITION_NAME_ALIASES.get(competition_id, set())
+        tournaments = state.get("tournaments") or {}
+        categories = state.get("categories") or {}
+        category_id = WINAMAX_CATEGORY_IDS.get(competition_id)
+
+        category_tournaments = set()
+        category = categories.get(str(category_id), {}) if isinstance(categories, dict) else {}
+        if isinstance(category, dict):
+            category_tournaments = {str(value) for value in (category.get("tournaments") or [])}
+
+        if isinstance(tournaments, dict):
+            for tournament_id, info in tournaments.items():
+                if not isinstance(info, dict):
+                    continue
+                if str(tournament_id) not in category_tournaments:
+                    continue
+                if _compact_label(info.get("tournamentName")) in aliases:
+                    return str(tournament_id)
+
+        fallback = WINAMAX_TOURNAMENT_IDS.get(competition_id)
+        return str(fallback) if fallback is not None else None
+
+    @staticmethod
+    def _fetch_preloaded_state(url: str) -> Tuple[Optional[Dict[str, Any]], Optional[str], Optional[int]]:
+        """Fa una petició normal i retorna codis HTTP/parser explícits, sense reintents."""
+        cmd = [
+            "curl.exe" if os.name == "nt" else "curl",
+            "-s", "--compressed", "--connect-timeout", "5", "--max-time", "15",
+            "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "-w", f"\n{WINAMAX_HTTP_STATUS_MARKER}%{{http_code}}",
+            url,
+        ]
+        try:
+            response = subprocess.run(
+                cmd, capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=20,
+            )
+        except subprocess.TimeoutExpired:
+            return None, "NETWORK_TIMEOUT", None
+        except Exception as exc:
+            return None, f"NETWORK_ERROR:{type(exc).__name__}", None
+
+        if response.returncode != 0:
+            return None, f"NETWORK_ERROR:curl_exit_{response.returncode}", None
+
+        raw = response.stdout or ""
+        status: Optional[int] = None
+        marker = f"\n{WINAMAX_HTTP_STATUS_MARKER}"
+        marker_index = raw.rfind(marker)
+        if marker_index >= 0:
+            status_text = raw[marker_index + len(marker):].strip()
+            raw = raw[:marker_index]
+            if status_text.isdigit():
+                status = int(status_text)
+
+        # Els mocks/fixtures antics no inclouen el marcador; es mantenen
+        # compatibles, mentre que una resposta real sempre hi porta status.
+        if status in (401, 403, 405, 451):
+            return None, f"BLOCKED_HTTP_{status}", status
+        if status == 429:
+            return None, "RATE_LIMITED_HTTP_429", status
+        if status is not None and status != 200:
+            return None, f"HTTP_STATUS_{status}", status
+
+        state, diagnostic = extract_preloaded_state(raw)
+        if diagnostic != "ok":
+            return state, diagnostic, status
+        return state, None, status
+
+    @staticmethod
+    def _fetch_status(error: Optional[str]) -> str:
+        if not error:
+            return "OK"
+        if error.startswith("BLOCKED"):
+            return "BLOCKED"
+        if error.startswith("RATE_LIMITED"):
+            return "RATE_LIMITED"
+        if error.startswith("NETWORK"):
+            return "NETWORK_ERROR"
+        if error.startswith("HTTP_STATUS"):
+            return "HTTP_ERROR"
+        if error in ("PRELOADED_STATE_ABSENT", "PRELOADED_STATE_INVALID_JSON",
+                     "PRELOADED_STATE_NOT_OBJECT", "BLOCKED_RESPONSE_BODY",
+                     "missing_or_empty_matches", "EMPTY_RESPONSE"):
+            return "INVALID_PAYLOAD"
+        return "INVALID_OR_UNAVAILABLE"
 
     def save_cache(self, tid: str, state: Dict[str, Any], captured_at: Optional[str] = None) -> Path:
         """Desa la memòria cau amb l'embolcall oficial de metadades UTC."""
@@ -428,7 +577,14 @@ class WinamaxScraper:
         Descobreix dinàmicament l'ID del partit a Winamax i n'extreu exactament les cuotes reals.
         """
         comp_id = competition_id.upper()
-        tid = str(WINAMAX_TOURNAMENTS.get(comp_id, "32"))
+        if comp_id not in WINAMAX_CATEGORY_IDS or comp_id not in WINAMAX_TOURNAMENT_IDS:
+            return {
+                "source": f"Winamax Espanya ({comp_id})", "matched": False,
+                "fetch_status": "UNSUPPORTED_COMPETITION",
+                "fetch_error": f"No hi ha mapa Winamax per a {comp_id}.",
+                "match_status": "NOT_CHECKED", "1X2": {},
+            }
+        tid = str(WINAMAX_CATEGORY_IDS[comp_id])
         base_tournament_url = f"https://www.winamax.es/apuestas-deportivas/sports/1/{tid}"
         print(f"\n[*] Cercant dinàmicament a Winamax ({comp_id} | Categoria {tid}): {home_team} vs {away_team}...")
 
@@ -445,6 +601,10 @@ class WinamaxScraper:
             "freshness_reason": "not_processed",
             "age_seconds": None,
             "provider_updated_at": None,
+            "fetch_status": "NOT_STARTED",
+            "fetch_error": None,
+            "match_status": "NOT_CHECKED",
+            "diagnostics": {},
             "1X2": {},
             "double_chance": {},
             "goals": {},
@@ -457,38 +617,7 @@ class WinamaxScraper:
         }
 
         def normalize(name: Any) -> str:
-            if not name or not isinstance(name, str):
-                return ""
-            s = name.lower()
-            for c, rep in [("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n"), ("ç", "c"), ("ü", "u")]:
-                s = s.replace(c, rep)
-            return re.sub(r"[^a-z0-9]", "", s)
-
-        # 0. Comprovar si hi ha quotes manuals definides per l'usuari
-        manual_override_file = CACHE_DIR / "manual_odds_override.json"
-        if manual_override_file.exists():
-            try:
-                with open(manual_override_file, "r", encoding="utf-8") as f:
-                    overrides = json.load(f)
-                    cache_key = f"{comp_id}_{normalize(home_team)}_{normalize(away_team)}"
-                    m_entry = overrides.get(cache_key) or overrides.get(f"{normalize(home_team)}_{normalize(away_team)}")
-                    if m_entry and isinstance(m_entry, dict):
-                        w_manual = m_entry.get("winamax") or m_entry.get("odds_winamax")
-                        if w_manual and isinstance(w_manual, dict) and w_manual.get("1"):
-                            odds_data["1X2"] = {
-                                "1": float(w_manual.get("1")),
-                                "X": float(w_manual.get("X")),
-                                "2": float(w_manual.get("2"))
-                            }
-                            odds_data["matched"] = True
-                            odds_data["is_manual_override"] = True
-                            odds_data["freshness"] = "FRESH"
-                            odds_data["is_stale"] = False
-                            odds_data["freshness_reason"] = "manual_override"
-                            odds_data["captured_at"] = datetime.now(timezone.utc).isoformat()
-                            return odds_data
-            except Exception:
-                pass
+            return _compact_label(name)
 
         team_keywords = {
             # LaLiga EA Sports
@@ -573,11 +702,13 @@ class WinamaxScraper:
         def get_keyword(name_str: str) -> str:
             n = normalize(name_str)
             for k, root in sorted_keywords:
-                if k in n:
+                if normalize(k) in n:
                     return root
-                if root not in GENERIC_ROOTS and root in n:
+                if root not in GENERIC_ROOTS and normalize(root) in n:
                     return root
-            return n[:5]
+            # No s'usen prefixos arbitraris de cinc caràcters: provoquen
+            # col·lisions entre clubs que només comparteixen l'inici del nom.
+            return n
 
         h_id = self.db.find_team_id(home_team) if self.db else None
         a_id = self.db.find_team_id(away_team) if self.db else None
@@ -589,45 +720,87 @@ class WinamaxScraper:
         try:
             if tid in self._tournament_cache:
                 state = self._tournament_cache[tid]
+                fetch_error = self._tournament_fetch_errors.get(tid)
+                odds_data["fetch_status"] = "FETCHED_IN_PROCESS" if not fetch_error else self._fetch_status(fetch_error)
+                odds_data["fetch_error"] = fetch_error
             else:
                 state = {}
                 fetch_success = False
+                fetch_error = None
+                payload_reason = None
+                parsed_state = None
 
                 if not self.offline:
-                    cmd = ['curl.exe' if os.name == 'nt' else 'curl', '-s', '--connect-timeout', '5', '--max-time', '15', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', base_tournament_url]
-                    try:
-                        res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20)
-                    except subprocess.TimeoutExpired:
-                        print(f"   [!] Timeout (20s) consultant Winamax per a {tid} ({base_tournament_url})")
-                        res = None
-                    except Exception as e:
-                        print(f"   [!] Error consultant Winamax per a {tid}: {e}")
-                        res = None
-
-                    start = res.stdout.find('var PRELOADED_STATE = ') if (res and res.stdout) else -1
-                    if start == -1 and res and res.stdout:
-                        start = res.stdout.find('PRELOADED_STATE = ')
-
-                    if start != -1:
-                        state_str = res.stdout[start + len('var PRELOADED_STATE = '):] if 'var PRELOADED_STATE = ' in res.stdout[start:start+30] else res.stdout[start + len('PRELOADED_STATE = '):]
-                        try:
-                            parsed_state, _ = json.JSONDecoder().raw_decode(state_str)
+                    parsed_state, fetch_error, _http_status = self._fetch_preloaded_state(base_tournament_url)
+                    if parsed_state is not None and fetch_error is None:
+                        # Mantenir la captura només en memòria encara que aquesta
+                        # competició no tingui esdeveniments: un altre torneig pot
+                        # compartir la mateixa categoria i URL.
+                        parsed_state["_metadata"] = {
+                            "source": "winamax",
+                            "tournament_id": str(tid),
+                            "captured_at": datetime.now(timezone.utc).isoformat(),
+                            "format_version": "1.0",
+                        }
+                        state = parsed_state
+                        target_tournament = self._resolve_tournament_id(parsed_state, comp_id)
+                        parsed_matches = parsed_state.get("matches") or {}
+                        competition_matches = {
+                            str(mid): match for mid, match in parsed_matches.items()
+                            if isinstance(match, dict)
+                            and (
+                                match.get("tournamentId") is None
+                                or str(match.get("tournamentId")) == str(target_tournament)
+                            )
+                            and (
+                                not match.get("categoryId")
+                                or str(match.get("categoryId")) == str(tid)
+                            )
+                        }
+                        if not competition_matches:
+                            payload_reason = "NO_MATCHES_FOR_COMPETITION"
+                        else:
+                            # La URL de categoria també conté partits d'altres lligues
+                            # del mateix país. Valida només la competició demanada.
+                            validation_state = dict(parsed_state)
+                            validation_state["matches"] = competition_matches
                             existing_for_val = None
                             if cache_file.exists():
                                 try:
                                     with open(cache_file, "r", encoding="utf-8") as exf:
                                         existing_for_val = json.load(exf)
+                                    old_matches = existing_for_val.get("matches") or {}
+                                    existing_for_val = dict(existing_for_val)
+                                    existing_for_val["matches"] = {
+                                        str(mid): match for mid, match in old_matches.items()
+                                        if isinstance(match, dict)
+                                        and (
+                                            match.get("tournamentId") is None
+                                            or str(match.get("tournamentId")) == str(target_tournament)
+                                        )
+                                        and (
+                                            not match.get("categoryId")
+                                            or str(match.get("categoryId")) == str(tid)
+                                        )
+                                    }
                                 except Exception:
-                                    pass
+                                    existing_for_val = None
 
-                            is_valid, val_reason = self.validate_tournament_payload(parsed_state, existing_state=existing_for_val, now=now)
+                            is_valid, val_reason = self.validate_tournament_payload(
+                                validation_state,
+                                existing_state=existing_for_val,
+                                now=now,
+                            )
                             if is_valid:
                                 state = parsed_state
                                 fetch_success = True
+                                odds_data["fetch_status"] = "FETCHED"
                             else:
-                                print(f"[!] WinamaxScraper: Resposta de torneig rebutjada per cobertura ({val_reason}).")
-                        except Exception:
-                            pass
+                                fetch_error = val_reason
+                                state = {}
+
+                    if fetch_error or payload_reason:
+                        print(f"[!] Winamax no ha pogut validar {comp_id}: {fetch_error or payload_reason}.")
 
                 if fetch_success:
                     now_utc = datetime.now(timezone.utc).isoformat()
@@ -646,7 +819,7 @@ class WinamaxScraper:
                 else:
                     # Fallback al fitxer de cau si no s'ha obtingut resposta (ex: bloqueig cloud / GitHub Actions / offline)
                     # IMPORTANTÍSSIM: No sobreescriure mai el fitxer ni actualitzar el timestamp en cas de fallada!
-                    if cache_file.exists():
+                    if not state and cache_file.exists():
                         try:
                             with open(cache_file, "r", encoding="utf-8") as cf:
                                 state = json.load(cf)
@@ -654,6 +827,22 @@ class WinamaxScraper:
                             pass
 
                 self._tournament_cache[tid] = state
+                if fetch_error:
+                    self._tournament_fetch_errors[tid] = fetch_error
+                odds_data["fetch_error"] = fetch_error or payload_reason
+                if not fetch_success:
+                    if state:
+                        odds_data["fetch_status"] = (
+                            "FETCHED_NO_COMPETITION" if payload_reason
+                            else "CACHE_FALLBACK" if not parsed_state or fetch_error
+                            else "FETCHED_IN_PROCESS"
+                        )
+                    else:
+                        odds_data["fetch_status"] = self._fetch_status(fetch_error) if fetch_error else "NO_DATA"
+
+            # Una categoria pot contenir diverses competicions. No descartem la
+            # captura comuna de memòria cau, però filtrem el partit per IDs reals.
+            target_tourn_id = self._resolve_tournament_id(state, comp_id)
 
             # Resolució de metadades de frescor oficials
             meta = state.get("_metadata") if isinstance(state, dict) else None
@@ -680,16 +869,32 @@ class WinamaxScraper:
             odds_data["tournament_id"] = str(tid)
 
             matches = state.get("matches") or {}
+            odds_data["diagnostics"]["payload_match_count"] = len(matches) if isinstance(matches, dict) else 0
+            odds_data["diagnostics"]["target_tournament_id"] = str(target_tourn_id) if target_tourn_id else None
+            if not isinstance(matches, dict):
+                matches = {}
 
             target_match = None
             target_mid = None
-            target_tourn_id = WINAMAX_TOURNAMENT_IDS.get(comp_id)
+            associated_candidates = 0
+            competition_candidates = 0
+            raw_competition_matches = 0
 
             for mid, m in matches.items():
                 if not isinstance(m, dict):
                     continue
-                if target_tourn_id and m.get("tournamentId") != target_tourn_id:
+                if target_tourn_id and m.get("tournamentId") is not None and str(m.get("tournamentId")) != str(target_tourn_id):
                     continue
+                if m.get("categoryId") is not None and str(m.get("categoryId")) != str(tid):
+                    continue
+                raw_competition_matches += 1
+                provider_status = self.classify_event_status(
+                    m,
+                    (now or datetime.now(timezone.utc)).timestamp(),
+                )
+                if provider_status in ("FINISHED", "SUSPENDED", "POSTPONED") and not self.offline:
+                    continue
+                competition_candidates += 1
                 c1 = m.get("competitor1Name")
                 c2 = m.get("competitor2Name")
                 if not c1 or not c2:
@@ -700,24 +905,56 @@ class WinamaxScraper:
                 c2_id = self.db.find_team_id(c2) if self.db else None
 
                 if h_id and a_id and c1_id and c2_id:
-                    if h_id == c1_id and a_id == c2_id:
+                    if str(h_id) == str(c1_id) and str(a_id) == str(c2_id):
                         is_matched = True
+                    elif str(h_id) == str(c2_id) and str(a_id) == str(c1_id):
+                        is_matched = True
+                        m = dict(m)
+                        m["_predictive_home_is_competitor2"] = True
 
                 if not is_matched:
                     c1_key = get_keyword(c1)
                     c2_key = get_keyword(c2)
-                    if (h_key == c1_key or (len(h_key) >= 4 and h_key in normalize(c1)) or (len(c1_key) >= 4 and c1_key in normalize(home_team))) and \
-                       (a_key == c2_key or (len(a_key) >= 4 and a_key in normalize(c2)) or (len(c2_key) >= 4 and c2_key in normalize(away_team))):
-                        is_matched = True
+                    direct = (
+                        normalize(home_team) == normalize(c1)
+                        or h_key == c1_key
+                        or (len(h_key) >= 4 and h_key in normalize(c1))
+                        or (len(c1_key) >= 4 and c1_key in normalize(home_team))
+                    ) and (
+                        normalize(away_team) == normalize(c2)
+                        or a_key == c2_key
+                        or (len(a_key) >= 4 and a_key in normalize(c2))
+                        or (len(c2_key) >= 4 and c2_key in normalize(away_team))
+                    )
+                    reverse = (
+                        normalize(home_team) == normalize(c2)
+                        or h_key == c2_key
+                        or (len(h_key) >= 4 and h_key in normalize(c2))
+                        or (len(c2_key) >= 4 and c2_key in normalize(home_team))
+                    ) and (
+                        normalize(away_team) == normalize(c1)
+                        or a_key == c1_key
+                        or (len(a_key) >= 4 and a_key in normalize(c1))
+                        or (len(c1_key) >= 4 and c1_key in normalize(away_team))
+                    )
+                    is_matched = direct or reverse
+                    if reverse and not direct:
+                        m = dict(m)
+                        m["_predictive_home_is_competitor2"] = True
 
                 if is_matched:
                     target_match = m
                     target_mid = str(mid)
+                    associated_candidates += 1
                     break
 
+            odds_data["diagnostics"]["competition_match_count"] = competition_candidates
+            odds_data["diagnostics"]["raw_competition_match_count"] = raw_competition_matches
+            odds_data["diagnostics"]["associated_match_count"] = associated_candidates
             if target_match and target_mid:
                 match_url = f"https://www.winamax.es/apuestas-deportivas/match/{target_mid}"
                 odds_data["matched"] = True
+                odds_data["match_status"] = "MATCHED"
                 odds_data["match_id"] = target_mid
                 odds_data["matched_title"] = target_match.get("title")
                 odds_data["url"] = match_url
@@ -760,29 +997,21 @@ class WinamaxScraper:
                             pass
 
                     if not match_state and not self.offline:
-                        cmd_m = ['curl.exe' if os.name == 'nt' else 'curl', '-s', '--connect-timeout', '5', '--max-time', '15', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', match_url]
-                        try:
-                            res_m = subprocess.run(cmd_m, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20)
-                        except subprocess.TimeoutExpired:
-                            print(f"   [!] Timeout (20s) consultant partit Winamax {target_mid} ({match_url})")
-                            res_m = None
-                        except Exception as e:
-                            print(f"   [!] Error consultant partit Winamax {target_mid}: {e}")
-                            res_m = None
-
-                        start_m = res_m.stdout.find('var PRELOADED_STATE = ') if (res_m and res_m.stdout) else -1
-                        if start_m != -1:
-                            state_m_str = res_m.stdout[start_m + len('var PRELOADED_STATE = '):]
-                            try:
-                                match_state, _ = json.JSONDecoder().raw_decode(state_m_str)
-                                if match_state:
-                                    try:
-                                        with open(match_cache_file, "w", encoding="utf-8") as mf:
-                                            json.dump(match_state, mf)
-                                    except Exception:
-                                        pass
-                            except Exception:
-                                pass
+                        detail_error = None
+                        if self._detail_fetch_error and self._fetch_status(self._detail_fetch_error) in ("BLOCKED", "RATE_LIMITED"):
+                            detail_error = self._detail_fetch_error
+                        else:
+                            match_state, detail_error, _detail_http_status = self._fetch_preloaded_state(match_url)
+                            if detail_error and self._fetch_status(detail_error) in ("BLOCKED", "RATE_LIMITED"):
+                                self._detail_fetch_error = detail_error
+                            if match_state and detail_error is None:
+                                try:
+                                    with open(match_cache_file, "w", encoding="utf-8") as mf:
+                                        json.dump(match_state, mf)
+                                except Exception:
+                                    pass
+                        if detail_error:
+                            odds_data["detail_fetch_error"] = detail_error
 
                     if not match_state:
                         match_state = state
@@ -800,6 +1029,8 @@ class WinamaxScraper:
                     for oid in out_ids:
                         o_obj = outcomes.get(str(oid)) or {}
                         code = str(o_obj.get("code") or "").lower()
+                        if target_match.get("_predictive_home_is_competitor2"):
+                            code = {"1": "2", "2": "1"}.get(code, code)
                         val = odds.get(str(oid))
                         if val is not None:
                             if code == "1":
@@ -833,7 +1064,12 @@ class WinamaxScraper:
                                 if val is not None:
                                     lbl_lower = lbl.lower()
                                     if "o empate" in lbl_lower:
-                                        if normalize(target_match.get("competitor1Name", "")) in normalize(lbl):
+                                        home_provider = (
+                                            target_match.get("competitor2Name", "")
+                                            if target_match.get("_predictive_home_is_competitor2")
+                                            else target_match.get("competitor1Name", "")
+                                        )
+                                        if normalize(home_provider) in normalize(lbl):
                                             odds_data["double_chance"]["1X"] = float(val)
                                         else:
                                             odds_data["double_chance"]["X2"] = float(val)
@@ -871,6 +1107,8 @@ class WinamaxScraper:
                             c2_norm = normalize(target_match.get("competitor2Name", ""))
                             title_norm = normalize(b_title)
                             team_key = "home" if c1_norm and c1_norm in title_norm else ("away" if c2_norm and c2_norm in title_norm else None)
+                            if target_match.get("_predictive_home_is_competitor2"):
+                                team_key = {"home": "away", "away": "home"}.get(team_key, team_key)
                             if team_key:
                                 if team_key not in odds_data["team_goals"]:
                                     odds_data["team_goals"][team_key] = {}
@@ -962,9 +1200,36 @@ class WinamaxScraper:
                                             pass
 
             else:
+                odds_data["match_status"] = (
+                    "NO_MATCH_IN_COMPETITION" if competition_candidates
+                    else "NO_MATCHES_FOR_COMPETITION"
+                )
                 print(f"[!] No s'ha trobat cap partit actiu a Winamax per a '{home_team}' vs '{away_team}'.")
 
         except Exception as e:
+            odds_data["match_status"] = "SCRAPER_ERROR"
+            odds_data["fetch_error"] = odds_data.get("fetch_error") or f"SCRAPER_ERROR:{type(e).__name__}"
             print(f"[!] Error durant l'extracció de Winamax: {e}")
+
+        odds_data["diagnostics"]["valid_1x2_outcomes"] = len(odds_data.get("1X2") or {})
+        if odds_data.get("matched") and len(odds_data.get("1X2") or {}) == 3:
+            odds_data["lookup_status"] = (
+                "MATCHED_STALE" if odds_data.get("is_stale") else "MATCHED_WITH_1X2"
+            )
+        elif odds_data.get("matched"):
+            odds_data["lookup_status"] = "MATCHED_NO_VALID_1X2"
+        elif odds_data.get("fetch_error") == "NO_MATCHES_FOR_COMPETITION":
+            odds_data["lookup_status"] = "NO_EVENTS_FOR_COMPETITION"
+        elif odds_data.get("fetch_status") in ("NO_DATA", "OFFLINE_MISSING"):
+            odds_data["lookup_status"] = "SOURCE_UNAVAILABLE"
+        elif self._fetch_status(odds_data.get("fetch_error")) in (
+            "BLOCKED", "RATE_LIMITED", "NETWORK_ERROR", "HTTP_ERROR",
+            "INVALID_PAYLOAD", "INVALID_OR_UNAVAILABLE",
+        ):
+            odds_data["lookup_status"] = "SOURCE_UNAVAILABLE"
+        elif odds_data.get("match_status") == "NO_MATCH_IN_COMPETITION":
+            odds_data["lookup_status"] = "NO_MATCH_ASSOCIATED"
+        else:
+            odds_data["lookup_status"] = "NO_EVENTS_FOR_COMPETITION"
 
         return odds_data
