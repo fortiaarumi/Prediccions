@@ -1,0 +1,91 @@
+/* Tema únic i navegació adaptable per al tauler d'anàlisi esportiva. */
+:root {
+  color-scheme:dark; --page:#101113; --surface:#191a1e; --line:#303136; --ink:#f4f4f5; --muted:#adaeb7;
+  --bg-base:var(--page); --bg-primary:var(--page); --bg-secondary:var(--surface); --bg-card:var(--surface);
+  --bg-card-hover:#202126; --bg-glass:#191a1e; --text-main:var(--ink); --text-muted:var(--muted);
+  --accent-cyan:#a9d3c7; --accent-emerald:#85cdb2; --accent-purple:#c2bad6; --accent-indigo:#c3c2d2;
+  --accent-indigo-glow:transparent; --accent-emerald-glow:transparent; --accent-amber:#d9bb8d;
+  --accent-rose:#df9d9d; --rail:224px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--page);overflow-x:clip}
+body{margin:0;background:var(--page)!important;color:var(--ink);font-family:Inter,"Segoe UI",sans-serif;padding-bottom:0!important;overflow-x:clip}
+body::before,.brand-icon,.mobile-bottom-nav,.mobile-nav-bar,#mobile-bottom-nav,.brand-subtitle,.app-header .status-badge,.search-icon{display:none!important}
+body.rail-open{padding-left:var(--rail)}
+body .app-header{position:relative;top:auto;background:var(--page);box-shadow:none;border:0;z-index:5}
+body .header-container{display:flex;align-items:center;justify-content:flex-start;max-width:none;width:100%;padding:14px clamp(16px,3vw,44px);gap:12px}
+.header-meta{margin-left:auto;min-width:0}
+#nav-location{font-size:.85rem;color:var(--muted)}
+#nav-toggle{font:inherit;font-size:19px;min-width:40px;min-height:40px}
+button,input,select,summary{font:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #c1e9da;outline-offset:3px}
+#side-nav{display:block!important;position:fixed;inset:0 auto 0 0;width:var(--rail);max-width:86vw;height:100dvh;padding:28px 14px;background:#16171a;border-right:1px solid var(--line);z-index:10001;overflow:auto;transform:translateX(-101%);visibility:hidden;transition:transform .19s ease,visibility .19s}
+.rail-open #side-nav{transform:none;visibility:visible}
+.rail-brand{font-size:1.5rem;font-weight:750;letter-spacing:-.07em;margin:0 10px 38px}
+.rail-group{color:var(--muted);font-size:.66rem;text-transform:uppercase;letter-spacing:.14em;margin:22px 12px 9px}
+#side-nav .nav-tabs{display:flex;flex-direction:column;align-items:stretch;gap:4px;overflow:visible;padding:0;width:auto}
+#side-nav .nav-tab{display:flex;justify-content:flex-start;align-items:center;gap:12px;background:none;border:0;border-radius:7px;color:#b9bac1;padding:11px 12px;font-size:.9rem;font-weight:450;box-shadow:none;min-width:0}
+#side-nav .nav-tab::after{display:none}
+#side-nav .nav-tab.active,#side-nav .nav-tab:hover{color:#fff;background:#303136}
+#side-nav .tab-icon{display:block;font-size:0;flex:0 0 8px;width:8px;height:8px;background:currentColor;border-radius:50%;opacity:.7}
+#side-nav .tab-label{display:inline}
+#nav-shade{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0009;z-index:10000}
+body .main-content,body .filter-bar-container{box-sizing:border-box;width:100%;max-width:1470px;margin:auto;padding:16px clamp(16px,3vw,44px);min-width:0}
+body .filter-bar-section{position:static;background:transparent;border:0;box-shadow:none}
+body .section-title,body .sb-title{font-size:clamp(1.8rem,3.5vw,3.1rem);line-height:1.1;letter-spacing:-.045em;background:none;color:var(--ink);-webkit-text-fill-color:currentColor}
+.section-hero,.sb-header-top{padding-block:12px}
+body :is(.sb-header-card,.value-card,.combo-card,.arb-card,.match-card,.ranking-card,.sb-controls-row,.section-hero,.filter-panel,.personal-bankroll-block){background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:none;color:var(--ink);min-width:0}
+body .section-hero,body .sb-header-card{border:0;background:transparent}
+body :is(.arb-leg-box,.sim-controls,.combo-header,.combo-progress-bar-container,.value-metrics-row,.arb-card-footer){background:transparent;box-shadow:none;border-color:var(--line)}
+body .arb-roi-highlight{color:#98d2b9;background:#232e29;border:0}
+body :is(.combo-card,.arb-card,.value-card)::before{display:none}
+body :is(.btn-track-bet-card,.btn-track-combo,.btn-copy-arb,#nav-toggle,#ledger-auth button,#ledger-logout,.ledger-tabs button,#ledger-body button,#ledger-form button){background:#292a30;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px 13px;cursor:pointer;box-shadow:none}
+body .btn-surebet-start,#ledger-form button[type=submit],#ledger-auth button[type=submit]{background:#ececef;color:#19191c;border:0;box-shadow:none}
+body .tab-content.active{animation:page-in .16s ease-out}
+@keyframes page-in{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
+.ledger-tabs,#ledger-filters,#ledger-form footer{display:flex;gap:10px;flex-wrap:wrap;margin-block:14px}
+.ledger-tabs [aria-pressed=true]{font-weight:bold;border-color:#acb7b1}
+#ledger-filters label,#ledger-fields label,#ledger-auth-form label{display:grid;gap:5px;color:var(--muted);font-size:.82rem;min-width:0}
+#ledger-filters :is(input,select),#ledger-fields :is(input,select),#ledger-auth-form input{background:#232429;border:1px solid var(--line);color:var(--ink);padding:9px;border-radius:6px;min-width:0;width:100%}
+#ledger-auth-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;align-items:end}
+.ledger-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.ledger-kpis>div,.ledger-entry,#ledger-body details,.legacy-ledger{padding:16px;margin:8px 0;background:var(--surface);border-radius:10px;border:1px solid var(--line)}
+.ledger-kpis strong{display:block;font-size:1.45rem;margin-top:8px}
+.ledger-entry p,.ticket-selection{white-space:pre-line;overflow-wrap:anywhere}
+#ledger-dialog{margin:auto;background:var(--surface);color:var(--ink);width:min(540px,94vw);border:1px solid var(--line);border-radius:14px;padding:22px;max-height:90dvh;overflow:auto}
+#ledger-dialog::backdrop{background:#060608ba}
+#ledger-fields fieldset{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}
+#ledger-fields .ticket-selection{grid-column:1/-1}
+#ledger-fields [hidden],#ledger-form [hidden],#ledger-auth[hidden],#ledger-logout[hidden]{display:none!important}
+#ledger-feedback,#profile-feedback{color:#efb1a9}
+.legacy-ledger>summary,#ledger-body summary{cursor:pointer}
+#profile-link{color:var(--ink);padding:8px 13px;border:1px solid var(--line);border-radius:20px;background:var(--surface);max-width:45vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#section-surebets{gap:16px}
+#section-surebets .sb-title-block{display:grid;gap:5px}
+#section-surebets .sb-header-card{padding:0;margin:0}
+#section-surebets :is(.sb-controls-row,.arb-card,.sb-toolbar){padding:16px;background:var(--surface);box-shadow:none;border:1px solid var(--line);border-radius:12px;min-width:0}
+#section-surebets :is(select,input,.arb-leg-box,.arb-card-footer,.sb-session-strip){background:#202125;border-color:var(--line);box-shadow:none}
+#section-surebets :is(.sb-operator-email,.sb-filter-item label,.sb-stat-label){color:var(--muted)}
+#section-surebets .sb-header-top{padding-bottom:18px}
+#section-surebets .opportunity-filters,#section-surebets .session-details,#section-surebets .card-calculator{font-size:.86rem;color:var(--muted);margin:8px 0}
+#section-surebets summary{cursor:pointer}
+#section-surebets .arb-leg-metrics,#section-surebets .arb-leg-time-footer{font-size:.76rem}
+#section-surebets .arb-roi-highlight{border:0;background:#222d28}
+#section-surebets .sb-calc-drawer{position:static}
+#section-surebets .sb-toolbar{flex-wrap:wrap}
+#section-surebets .sb-filters{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));min-width:0}
+#section-surebets :is(.arb-badge,.arb-bookie-tag,.arb-section-count,.agent-connection-badge){background:#25272b;border:0;box-shadow:none;color:#c8c9cc}
+#section-surebets .sb-controls-row{padding:14px 18px}
+#section-surebets .arb-leg-box{background:none;border:0;border-top:1px solid var(--line);border-radius:0}
+#section-surebets .arb-legs-container{gap:4px}
+#section-surebets .leg-details{font-size:.78rem;margin-top:6px;color:var(--muted)}
+#section-surebets .arb-card .arb-leg-box{padding:8px 0}
+#section-surebets .arb-card .arb-bookie-tag{background:transparent;padding:0}
+#section-surebets .arb-leg-odd{color:var(--ink)}
+#section-surebets .arb-badge-container{gap:5px}
+#section-surebets .arb-badge{font-size:.63rem}
+#section-surebets .arb-card-actions{flex-wrap:wrap}
+#side-nav .tab-icon{flex-shrink:0}
+#ledger-tabs button[aria-pressed="true"]{border-color:#8d9d95;background:#343a38}
+@media(max-width:800px){body.rail-open{padding-left:0}body .header-container{flex-wrap:nowrap;padding:8px 14px}body .main-content,body .filter-bar-container{padding:12px 14px}.timestamp-badge{display:none}.body .main-content>*{min-width:0}.rail-brand{margin-bottom:20px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}

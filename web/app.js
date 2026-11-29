@@ -56,6 +56,37 @@ function cleanSelectionName(str) {
 }
 window.cleanSelectionName = cleanSelectionName;
 
+function describeSelection(leg, event = leg) {
+  const [home, away] = cleanSelectionName(event.matchup || '').split(/\s+vs\.?\s+/i);
+  const raw = cleanSelectionName(leg.selection_name || leg.outcome_label || leg.selection || '');
+  const code = leg.selection_code || leg.selection;
+  const key = String(event.market_key || leg.category || '');
+  const [type, ...spec] = key.split('|')[0].split(':');
+  const side = code === 'HOME' ? home : code === 'AWAY' ? away : null;
+  const units = {asian_goals:'gols',asian_corners:'córners',european_goals:'gols',goals:'gols',points:'punts',games:'jocs',sets:'sets',corners:'córners',cards:'targetes',shots:'xuts',shots_on_target:'xuts a porta'};
+  const unit = units[spec.find(v => units[v])] || '';
+  const number = value => Number(value).toLocaleString('ca-ES',{maximumFractionDigits:3});
+  const line = spec.find(v => /^[+-]?\d+(?:\.\d+)?$/.test(v));
+  const periods = {'1h':'1a part','2h':'2a part','p1':'1r període','set_1':'1r set','incl_ot':'pròrroga inclosa'};
+  const suffix = spec.filter(k => periods[k]).map(k => ' · ' + periods[k]).join('');
+  const labels = {DRAW:'Empat', HOME_OR_DRAW:home && home+' o empat', DRAW_OR_AWAY:away && away+' o empat',
+    HOME_OR_AWAY:home && away && (home+' o '+away),ODD:'Total senar',EVEN:'Total parell'};
+  let result = labels[code];
+  if (type === 'HANDICAP') {
+    const variant = spec.some(v => v.startsWith('asian_')) ? 'Hàndicap asiàtic' : spec.some(v => v.startsWith('european_')) ? 'Hàndicap europeu' : 'Hàndicap';
+    const value = leg.selection_line;
+    result = (side || 'Participant pendent') + ' ' + (value == null ? '· línia sense confirmar' :
+      (value > 0 ? '+' : '') + number(value).replace('-', '−') + (unit ? ' '+unit : ''))+' · '+variant;
+  } else if (side) result = spec.includes('dnb') ? side+' — Aposta anul·lada en cas d’empat' : 'Victòria de '+side;
+  else if (code === 'OVER' || code === 'UNDER') result = (code === 'OVER' ? 'Més de ' : 'Menys de ')+(line == null ? 'línia pendent' : number(line))+(unit ? ' '+unit : '')+(key.includes('|') ? ' · '+key.split('|')[1] : '');
+  else if (type === 'BTTS' && ['YES','NO'].includes(code)) result = 'Ambdós equips marquen · '+({YES:'Sí',NO:'No'}[code]);
+  if (!result) result = raw.replace(/^[12] - Victòria (?:Local|Visitant) \((.+)\)$/i, 'Victòria de $1')
+    .replace(/Ambdós Equips Marquen \(BTTS (Sí|No)\)/i,'Ambdós equips marquen · $1')
+    .replace(/^(?:1X|X2|12|1|2) - /i,'').replace(/\s*\((?:over|under) [\d.]+\)/ig,'')
+    .replace(/(\d)\.(\d)/g,'$1,$2');
+  return (result || 'Selecció pendent de confirmar') + suffix;
+}
+
 function cleanMatchup(matchup, leg) {
   if (!matchup || typeof matchup !== 'string' || ['partit', 'partit sense nom', 'partit únic'].includes(matchup.trim().toLowerCase())) {
     if (leg) {
@@ -1220,6 +1251,7 @@ function switchTab(tabId) {
 
   if (tabId === 'bankroll') {
     PersonalBets.render();
+    window.ProfileLedger?.refresh();
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1954,7 +1986,8 @@ function renderValueBets() {
     return;
   }
 
-  container.innerHTML = bets.map(b => {
+  window.valueCards = bets;
+  container.innerHTML = bets.map((b, index) => {
     const bookieOddStr = b._activeOdd != null ? b._activeOdd.toFixed(2) : '-';
     const edgeStr = `+${b._activeEdge.toFixed(1)}% EV`;
     const kellyStr = `${b._activeKelly.toFixed(1)}%`;
@@ -1970,7 +2003,7 @@ function renderValueBets() {
         <div class="value-edge-glow">${edgeStr}</div>
         <div class="value-matchup">${b.matchup}</div>
         ${dateFormatted ? `<div class="value-card-date">📅 ${dateFormatted}</div>` : ''}
-        <div class="value-selection">👉 ${b.selection}</div>
+        <div class="value-selection">${escapeHtml(describeSelection(b))}</div>
 
         <div class="value-metrics-row">
           <div>
@@ -1992,16 +2025,7 @@ function renderValueBets() {
         </div>
 
         <div class="value-card-actions">
-          <button class="btn-track-bet-card" onclick="quickTrackBetFromCard('${encodeURIComponent(JSON.stringify({
-      matchup: b.matchup,
-      selection: b.selection,
-      odd: parseFloat(bookieOddStr) || b.bookie_odd,
-      stake: 10,
-      category: 'Valor (+EV)',
-      competition_id: b.competition_id
-    }))}')">
-            ➕ Afegir al meu compte
-          </button>
+          <button class="btn-track-bet-card" onclick="ProfileLedger.openValue(${index})">+ Afegir al perfil</button>
           <a href="${b._activeUrl}" target="_blank" rel="noopener noreferrer" class="${btnCls}">
             ${actionLabel}
           </a>
@@ -2675,7 +2699,7 @@ function renderPipelineStatus() {
     return;
   }
 
-  const statusRaw = (ps.status || 'COMPLETED').toUpperCase();
+  const statusRaw = (ps.status || 'UNKNOWN').toUpperCase();
   let statusBadgeHtml = '';
   if (statusRaw === 'COMPLETED' || statusRaw === 'SUCCESS') {
     statusBadgeHtml = `<span class="arb-status-pill arb-status-active">✅ Execució Correcta</span>`;
@@ -2683,12 +2707,14 @@ function renderPipelineStatus() {
     statusBadgeHtml = `<span class="arb-status-pill arb-status-suspended">⚠️ Execució Parcial</span>`;
   } else if (statusRaw === 'RUNNING') {
     statusBadgeHtml = `<span class="arb-status-pill arb-status-updating">🔄 En Curs</span>`;
+  } else if (statusRaw === 'UNKNOWN') {
+    statusBadgeHtml = `<span class="arb-status-pill arb-status-inactive">Sense registre</span>`;
   } else {
     statusBadgeHtml = `<span class="arb-status-pill arb-status-error">❌ Fallida</span>`;
   }
   badgeEl.innerHTML = statusBadgeHtml;
 
-  const lastSuccessIso = ps.last_success_timestamp || ps.last_run_timestamp || '';
+  const lastSuccessIso = ps.last_success_timestamp || '';
   const lastAttemptIso = ps.last_attempt_timestamp || ps.last_run_timestamp || '';
   const durationSec = ps.duration_seconds != null ? `${Number(ps.duration_seconds).toFixed(1)}s` : '--';
   const scheduleText = ps.schedule || '08:23, 15:23 i 00:23 BCN';
@@ -2700,10 +2726,11 @@ function renderPipelineStatus() {
     ? new Date(lastAttemptIso).toLocaleString('ca-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     : 'Pendent';
 
-  const attemptStatusLabel = (ps.last_attempt_status || ps.status || 'COMPLETED').toUpperCase();
+  const attemptStatusLabel = (ps.last_attempt_status || ps.status || 'UNKNOWN').toUpperCase();
   const attemptStatusTag = attemptStatusLabel === 'COMPLETED' || attemptStatusLabel === 'SUCCESS'
     ? '<span class="status-tag tag-success">Correcte</span>'
-    : (attemptStatusLabel === 'PARTIAL' ? '<span class="status-tag tag-warning">Parcial</span>' : '<span class="status-tag tag-danger">Fallit</span>');
+    : (attemptStatusLabel === 'PARTIAL' ? '<span class="status-tag tag-warning">Parcial</span>'
+      : (attemptStatusLabel === 'UNKNOWN' ? '<span class="status-tag tag-neutral">Sense registre</span>' : '<span class="status-tag tag-danger">Fallit</span>'));
 
   summaryEl.innerHTML = `
     <div class="pipeline-kpi-card">
@@ -2760,7 +2787,7 @@ function renderPipelineStatus() {
   const taskCardsHtml = taskOrder.map(item => {
     const t = tasks[item.id] || {};
     const taskName = t.name || item.defaultName;
-    const taskStatus = (t.status || 'COMPLETED').toUpperCase();
+    const taskStatus = (t.status || 'UNKNOWN').toUpperCase();
 
     let taskBadge = '<span class="status-tag tag-success">Completat</span>';
     let cardClass = 'task-card-success';
@@ -2773,9 +2800,12 @@ function renderPipelineStatus() {
     } else if (taskStatus === 'SKIPPED') {
       taskBadge = '<span class="status-tag tag-neutral">Omesa</span>';
       cardClass = 'task-card-skipped';
+    } else if (taskStatus === 'UNKNOWN') {
+      taskBadge = '<span class="status-tag tag-neutral">Sense registre</span>';
+      cardClass = 'task-card-skipped';
     }
 
-    const tLastSuccessIso = t.last_success || lastSuccessIso;
+    const tLastSuccessIso = t.last_success || '';
     const tTimeStr = tLastSuccessIso
       ? new Date(tLastSuccessIso).toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' })
       : '--';
@@ -3282,11 +3312,11 @@ function renderArbitrage() {
       return `
         <div class="arb-leg-box">
           <div class="arb-leg-top">
-            <span class="arb-bookie-tag ${op.tagClass}">${op.icon} ${op.name}</span>
+            <span class="arb-bookie-tag ${op.tagClass}">${op.name}</span>
             <span class="arb-leg-odd">@${Number(leg.odd).toFixed(2)}</span>
           </div>
           <div class="arb-leg-selection">${escapeHtml(leg.selection)}</div>
-          <div class="arb-leg-metrics">
+          <details class="leg-details"><summary>Imports i enllaç</summary><div class="arb-leg-metrics">
             <div class="arb-leg-mitem">
               <span class="arb-m-label">Aposta:</span>
               <span class="arb-m-val stake-val">—</span>
@@ -3300,7 +3330,7 @@ function renderArbitrage() {
             <span>🕒 Captura: ${legCapTimeStr}</span>
             <span>(${legAgeStr})</span>
           </div>
-          ${actionBtnHtml}
+          ${actionBtnHtml}</details>
         </div>
       `;
     }).join('');
@@ -3311,7 +3341,7 @@ function renderArbitrage() {
           <div>
             <div class="sim-meta">${eventMeta(arb)}</div>
             <h3 class="arb-matchup-title">${escapeHtml(arb.matchup)}</h3>
-            <div class="arb-market-name">🎯 ${escapeHtml(marketLabel(arb.market_name))}</div>
+            <div class="arb-market-name">${escapeHtml(marketLabel(arb.market_name))}</div>
           </div>
           <div class="arb-badge-container">
             <div class="arb-roi-highlight"><span>ROI teòric</span><strong>${theoreticalRoi > 0 ? '+' : ''}${theoreticalRoi.toLocaleString('ca-ES',{maximumFractionDigits:2})} %</strong></div>
@@ -3323,7 +3353,7 @@ function renderArbitrage() {
           ${legsHtml}
         </div>
 
-        <div class="sim-controls">${simControls()}</div>
+        <details class="card-calculator"><summary>Calculadora i imports</summary><div class="sim-controls">${simControls()}</div></details>
         <div class="arb-card-footer">
           <div class="arb-summary-stats">
 
@@ -3332,6 +3362,7 @@ function renderArbitrage() {
             <div class="arb-summary-item"><span class="arb-sum-lbl">ROI efectiu</span><strong data-roi></strong></div>
           </div>
           <div class="arb-card-actions">
+            ${tierType !== 'near' ? `<button class="btn-track-bet-card" onclick="ProfileLedger.openSurebet('${arbKey}')">+ Afegir al perfil</button>` : ''}
             <button class="btn-copy-arb" onclick="copyArbitrageInstructions('${arbKey}')" title="Copia els imports i els resultats simulats">
               Copiar simulació
             </button>
@@ -3406,7 +3437,8 @@ function mapSupabaseSurebetRow(row) {
   return {
     id: row.opportunity_key || row.id,
     matchup: row.matchup || 'Esdeveniment',
-    market_name: marketLabel(row.market_key || '1X2'),
+    market_key: row.market_key,
+    market_name: marketLabel((row.market_key || '').split(':')[0]),
     sport: row.sport || null,
     competition: row.competition || '',
     phase: row.phase || null,
@@ -3417,7 +3449,9 @@ function mapSupabaseSurebetRow(row) {
     settlement_rules: Array.isArray(row.settlement_rules) ? row.settlement_rules : [],
     legs: legs.map(l => ({
       bookmaker: l.bookmaker,
-      selection: (l.outcome_label || l.selection || '').replace(/\bDRAW\b/gi, 'Empat'),
+      selection: describeSelection(l, row),
+      selection_code: l.selection,
+      selection_line: l.selection_line ?? null,
       odd: Number(l.odd),
       url: l.url || '',
       max_stake: l.max_stake ?? null,
@@ -3971,7 +4005,7 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
                     <span class="leg-matchup">${cleanMatchup(l.matchup, l)}</span>
                     ${catTag}
                   </div>
-                  <div class="leg-name">${cleanSelectionName(l.selection_name)}</div>
+                  <div class="leg-name">${escapeHtml(describeSelection(l))}</div>
                   <div style="margin-top: 4px;">${legBadge}</div>
                 </div>
                 <div class="leg-odds-box">
@@ -3999,8 +4033,8 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
 
         <div class="combo-actions-wrapper">
           <div class="combo-btn-row">
-            <button type="button" class="btn-track-combo" onclick="trackComboBet('${comboKey}')" title="Afegir aquesta combinada al teu compte">
-              ➕ Apostar al meu compte
+            <button type="button" class="btn-track-combo" onclick="ProfileLedger.openCombo('${comboKey}')" title="Afegir aquesta combinada al teu compte">
+              + Afegir al perfil
             </button>
             <button type="button" class="btn-assistant" onclick="openQuickAssistant('${comboKey}')" title="Obre assistent interactiu pas a pas (Mòbil i PC)">
               📲 Assistent Ràpid

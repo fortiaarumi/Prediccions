@@ -12,38 +12,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=4.0.0">
+  <link rel="stylesheet" href="style.css?v=4.1">
+  <link rel="stylesheet" href="dashboard.css?v=2">
 </head>
 <body>
-  <!-- Header / Navigation Bar -->
-  <header class="app-header">
-    <div class="header-container">
-      <div class="brand-group">
-        <div class="brand-icon">
-          <span>⚽</span>
-        </div>
-        <div>
-          <div class="brand-title">PREDICCIONS <span class="accent-glow">AI</span></div>
-          <div class="brand-subtitle">Poisson GLM · Winamax Live Odds · Rànquings Elo</div>
-        </div>
-      </div>
-
-      <div class="header-meta">
-        <div class="status-badge live-pulse">
-          <span class="pulse-dot"></span>
-          <span>Sincronitzat amb CTA / PGMOL & Winamax</span>
-        </div>
-        <div class="timestamp-badge" id="last-updated-badge">
-          Carregant dades...
-        </div>
-        <div class="user-auth-widget" id="user-auth-widget">
-          <!-- Generat dinàmicament per JS: Botó Entrar o Perfil Usuari -->
-        </div>
-      </div>
-    </div>
-
     <!-- Navigation Tabs -->
-    <nav class="nav-tabs-container">
+    <nav class="nav-tabs-container" id="side-nav" aria-label="Seccions"><div class="rail-brand">prediccions.</div><p class="rail-group">Anàlisi esportiva</p>
       <div class="nav-tabs" role="tablist">
         <button class="nav-tab active" id="tab-btn-novetats" role="tab" aria-selected="true" data-tab="novetats">
           <span class="tab-icon">🔔</span>
@@ -59,17 +33,17 @@
         </button>
         <button class="nav-tab" id="tab-btn-value" role="tab" aria-selected="false" data-tab="value">
           <span class="tab-icon">💎</span>
-          <span class="tab-label">Apostes de Valor (+EV)</span>
+          <span class="tab-label">Apostes de valor</span>
         </button>
         <button class="nav-tab" id="tab-btn-surebets" role="tab" aria-selected="false" data-tab="surebets">
           <span class="tab-icon">⚡</span>
-          <span class="tab-label">Surebets (Arbitratge)</span>
+          <span class="tab-label">Surebets</span>
         </button>
         <button class="nav-tab" id="tab-btn-combos" role="tab" aria-selected="false" data-tab="combos">
           <span class="tab-icon">🎯</span>
           <span class="tab-label">Combinades</span>
         </button>
-        <button class="nav-tab" id="tab-btn-bankroll" role="tab" aria-selected="false" data-tab="bankroll">
+        <p class="rail-group">El meu perfil</p><button class="nav-tab" id="tab-btn-bankroll" role="tab" aria-selected="false" data-tab="bankroll">
           <span class="tab-icon">💰</span>
           <span class="tab-label">Recompte de Diners</span>
         </button>
@@ -79,6 +53,25 @@
         </button>
       </div>
     </nav>
+
+<button id="nav-shade" aria-label="Tancar el menú" hidden></button>
+  <!-- Header / Navigation Bar -->
+  <header class="app-header">
+    <div class="header-container">
+      <button id="nav-toggle" aria-controls="side-nav" aria-label="Alternar menú" aria-expanded="true">☰</button>
+      <span id="nav-location">Novetats del model</span>
+      <div class="header-meta">
+        <div class="status-badge live-pulse">
+          <span class="pulse-dot"></span>
+          <span>Sincronitzat amb CTA / PGMOL & Winamax</span>
+        </div>
+        <div class="timestamp-badge" id="last-updated-badge">
+          Carregant dades...
+        </div>
+        <button id="profile-link" type="button">El meu perfil</button>
+      </div>
+    </div>
+
   </header>
 
   <!-- Alerta de Quotes Mancants / No Detectades -->
@@ -115,7 +108,7 @@
     <section class="tab-content active" id="section-novetats" role="tabpanel">
       <div class="section-hero">
         <div>
-          <h1 class="section-title">🔔 Novetats i Canvis Diaris del Model</h1>
+          <h1 class="section-title">Novetats i Canvis Diaris del Model</h1>
           <p class="section-subtitle">Registre transparent i autònom de tots els canvis: designacions arbitrals del CTA/PGMOL, marcadors ingestats, estat de les combinades i oportunitats detectades.</p>
         </div>
       </div>
@@ -129,7 +122,7 @@
     <section class="tab-content" id="section-rankings" role="tabpanel">
       <div class="section-hero">
         <div>
-          <h1 class="section-title">⚡ Power Rànquings Elo Oficials</h1>
+          <h1 class="section-title">Power Rànquings Elo Oficials</h1>
           <p class="section-subtitle">Avaluació de la força real dels equips independentment de la sort circumstancial. Ordenat per puntuació Elo ajustada a la dificultat del calendari.</p>
         </div>
         <div class="hero-stats-row" id="rankings-summary-stats"></div>
@@ -161,7 +154,7 @@
     <section class="tab-content" id="section-predictions" role="tabpanel">
       <div class="section-hero">
         <div>
-          <h1 class="section-title">🔮 Prediccions Matemàtiques de la Jornada</h1>
+          <h1 class="section-title">Prediccions Matemàtiques de la Jornada</h1>
           <p class="section-subtitle">Pronòstics partit a partit utilitzant el model bivariant de Poisson GLM, expected goals (xG), probabilitats 1X2 i impacte arbitral.</p>
         </div>
         <div class="round-status-pill" id="predictions-round-status"></div>
@@ -216,7 +209,7 @@
     <section class="tab-content" id="section-value" role="tabpanel">
       <div class="section-hero">
         <div>
-          <h1 class="section-title">💎 Apostes Recomanades (+EV%)</h1>
+          <h1 class="section-title">Apostes Recomanades (+EV%)</h1>
           <p class="section-subtitle">Seleccions on la probabilitat real del nostre model matemàtic supera clarament la probabilitat implícita a les cuotes de Winamax Espanya.</p>
         </div>
       </div>
@@ -253,7 +246,7 @@
         <div class="sb-header-top">
           <div class="sb-title-block">
             <h1 class="sb-title">Surebets</h1>
-            <span class="sb-volatility-note">Verifica quotes i imports abans d'apostar</span>
+            <span class="sb-volatility-note">Oportunitats de mercat en temps real.</span>
           </div>
           <div class="sb-header-badges">
             <div class="agent-connection-badge sb-status-chip" id="agent-connection-badge">
@@ -334,7 +327,7 @@
         </div>
       </header>
 
-      <!-- Barra compacta de filtres + Calculadora desplegable -->
+      <details class="opportunity-filters"><summary>Filtres i imports generals</summary>
       <div class="sb-toolbar">
         <div class="sb-filters" id="arb-filters-bar">
           <div class="sb-filter-item">
@@ -376,10 +369,11 @@
         </details>
       </div>
 
+      </details>
       <!-- Contingut principal: Surebets -->
       <div class="arbitrage-grid-wrapper">
         <div class="arb-section-header">
-          <h2 class="arb-section-heading">Recents (≤60s)</h2>
+          <h2 class="arb-section-heading">Oportunitats recents</h2>
           <span class="arb-section-count" id="surebets-count-badge">0 oportunitats</span>
         </div>
         <div class="arbitrage-grid" id="surebets-container"></div>
@@ -427,7 +421,7 @@
     <section class="tab-content" id="section-combos" role="tabpanel">
       <div class="section-hero">
         <div>
-          <h1 class="section-title">🎯 Combinades Recomanades · Suite de 6 Apostes</h1>
+          <h1 class="section-title">Combinades Recomanades · Suite de 6 Apostes</h1>
           <p class="section-subtitle" id="combos-section-subtitle">Optimització per probabilitat conjunta: 2 Segures (quota 2–3), 2 Semi (quota 9–11) i 2 Risky (quota 29–31).</p>
         </div>
         <div class="stake-policy-badge" id="combos-policy-badge">
@@ -471,6 +465,22 @@
     <!-- SECTION 5: RECOMPTE DE DINERS (PERSONAL & APP GLOBAL) -->
     <section class="tab-content" id="section-bankroll" role="tabpanel">
       <!-- 5.1 EL MEU RECOMPTE PERSONAL -->
+      <header class="section-hero"><h1 class="section-title">Recompte de diners</h1></header>
+      <div id="ledger-tabs" class="ledger-tabs"><button data-tab-kind="all" aria-pressed="true">Resum general</button><button data-tab-kind="single" aria-pressed="false">Apostes individuals</button><button data-tab-kind="combo" aria-pressed="false">Combinades</button><button data-tab-kind="surebet" aria-pressed="false">Surebets</button></div>
+      <div id="ledger-filters"><label>Des de<input id="ledger-from" type="date"></label><label>Fins a<input id="ledger-to" type="date"></label><label>Casa<select id="ledger-book"></select></label><label>Tipus<select id="ledger-kind"><option value="">Tots</option><option value="single">Individual</option><option value="combo">Combinada</option><option value="surebet">Surebet</option></select></label></div>
+      <div id="ledger-auth">
+        <form id="ledger-auth-form">
+          <label>Correu electrònic<input id="profile-email" type="email" required autocomplete="username"></label>
+          <label>Contrasenya<input id="profile-password" type="password" required autocomplete="current-password"></label>
+          <button type="submit">Iniciar sessió</button><span id="profile-feedback" role="alert"></span>
+        </form>
+      </div>
+      <button id="ledger-logout" hidden>Tancar sessió del perfil</button>
+      <p id="ledger-message" role="status"></p><div id="ledger-body"></div>
+      <details class="legacy-ledger"><summary>Arxiu local i simulador del model</summary>
+              <div class="user-auth-widget" id="user-auth-widget">
+          <!-- Generat dinàmicament per JS: Botó Entrar o Perfil Usuari -->
+        </div>
       <div class="personal-bankroll-block">
         <div class="section-hero personal-bankroll-hero">
           <div>
@@ -478,7 +488,7 @@
               <span class="user-avatar-dot">👤</span>
               <span id="hero-user-name">Carregant usuari...</span>
             </div>
-            <h1 class="section-title">💰 El Teu Recompte Personal d'Apostes</h1>
+            <h1 class="section-title">El Teu Recompte Personal d'Apostes</h1>
             <p class="section-subtitle">Registra les teves apostes de valor, combinades o apostes manuals i fes un seguiment estricte del teu capital, ROI i taxa d'encerts.</p>
           </div>
           <div class="personal-bankroll-actions">
@@ -530,7 +540,7 @@
       <div class="global-bankroll-block">
         <div class="section-hero">
           <div>
-            <h2 class="section-title">📊 Rendiment Global del Model · Simulador Financer</h2>
+            <h2 class="section-title">Rendiment Global del Model · Simulador Financer</h2>
             <p class="section-subtitle">Seguiment matemàtic d'alta precisió: Quants diners tindríem avui si des del primer report haguéssim posat 25€ a la Segura, 10€ a la Semi i 5€ a l'Arriscada?</p>
           </div>
         </div>
@@ -633,13 +643,14 @@
           <!-- Generat per JS -->
         </div>
       </div>
+      </details>
     </section>
 
     <!-- SECTION 7: GUIA D'ÚS ASSISTENT RÀPID -->
     <section class="tab-content" id="section-guia" role="tabpanel">
       <div class="section-hero">
         <div>
-          <h1 class="section-title">⚡ Com estalviar temps a Winamax (Guia d'Ús)</h1>
+          <h1 class="section-title">Com estalviar temps a Winamax (Guia d'Ús)</h1>
           <p class="section-subtitle">Winamax no permet enllaços públics directes a la cistella per seguretat web. Aquí t'expliquem com fer servir el nostre Assistent Ràpid tant des del mòbil com des de l'ordinador.</p>
         </div>
       </div>
@@ -1086,7 +1097,15 @@
   </div>
 
   <script src="supabase_config.js"></script>
-  <script src="app.js?v=4.0.0"></script>
+  <dialog id="ledger-dialog" aria-labelledby="ledger-title">
+    <form id="ledger-form"><h2 id="ledger-title"></h2><p id="ledger-event"></p>
+      <div id="ledger-fields"></div><p id="ledger-feedback" role="alert"></p>
+      <footer><button type="button" id="ledger-delete">Eliminar</button><button type="button" id="ledger-close">Cancel·lar</button><button type="submit">Desar</button></footer>
+    </form>
+  </dialog>
+  <script src="app.js?v=4.2"></script>
+  <script src="profile-ledger.js?v=2"></script>
+  <script src="navigation.js?v=2"></script>
 
   <!-- Barra de Navegació Inferior per a Mòbil (Dock) -->
   <nav class="mobile-bottom-nav" aria-label="Navegació Ràpida per a Mòbil">
