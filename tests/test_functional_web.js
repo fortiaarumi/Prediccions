@@ -25,7 +25,7 @@ const {
   escapeHtml,
   renderPipelineStatus,
   getAppData,
-  loadLiveSurebets
+  setAppData
 } = require('../web/app.js');
 
 console.log('Iniciant bateria de proves funcionals de frontend (Node.js)...');
@@ -461,26 +461,21 @@ expectedTasks.forEach(taskId => {
 console.log('   [OK] Bloc B: Metadades de GitHub Actions completes amb les 6 tasques operatives desglossades.');
 
 // =============================================================================
-// 11. PROVA DE FALLBACK DE LOADLIVESUREBETS EN CAS D'ERROR DE XARXA
+// 11. PROVA DE PRESERVACIÓ DE L'EXPORTACIÓ ESTÀTICA I EL FLUX SUPABASE
 // =============================================================================
-console.log('-> Executant Prova 11: Fallback transparent de dades en viu cap a data.json...');
+console.log('-> Executant Prova 11: Preservació de data.json i càrrega Surebets via Supabase...');
 
 const initialArb = getAppData() ? getAppData().arbitrage : rawWebData.arbitrage;
 assert.ok(initialArb, 'appData ha de contenir les dades base d’arbitratge');
 assert.ok(initialArb.bookmakers_status.winamax, 'Winamax ha d’existir');
 
-// Simular fallada del fetch en viu
-global.fetch = async () => {
-  throw new Error('Connexió rebutjada (VM aturada)');
-};
-
-// Executar loadLiveSurebets amb Promise
-loadLiveSurebets().then(() => {
-  // Comprovar que appData.arbitrage no s'ha destruït ni ha quedat buit
-  const preservedArb = getAppData() ? getAppData().arbitrage : rawWebData.arbitrage;
-  assert.ok(preservedArb, 'En cas d’error de xarxa, les dades de data.json es conserven intactes');
-  assert.strictEqual(global._surebetsLiveConnected, false, 'Estat de connexió en viu ha de ser false');
-  console.log('   [OK] Fallback validat: La web manté les dades prèvies de data.json sense trencar-se.');
+// La pestanya Surebets obté estat viu via Supabase. L'exportació diària
+// predictiva es manté com a font independent i no es reemplaça amb JSON antic.
+setAppData(rawWebData);
+assert.strictEqual(getAppData().arbitrage, rawWebData.arbitrage);
+assert.ok(getAppData().daily_combos.by_date['2026-11-23']);
+assert.strictEqual(typeof require('../web/app.js').loadLiveSurebets, 'undefined');
+console.log('   [OK] L’export predictiu es conserva; el fallback surebet estàtic obsolet no s’utilitza.');
 
   // =============================================================================
   // 12. PROVA D'INDICADORS D'ESTAT DELS SCRAPERS (SENSE QUOTES != VERD ACTIU)
@@ -530,5 +525,4 @@ loadLiveSurebets().then(() => {
   console.log('\n========================================================');
   console.log('TOTES LES PROVES FUNCIONALS DE FRONTEND HAN PASSAT (12/12)');
   console.log('========================================================\n');
-});
 

@@ -200,6 +200,19 @@ def test_web_data_exporter_build_match_details_structure():
                 "freshness": "FRESH",
                 "is_stale": False,
                 "recommended_bet_eur": 12.0
+            },
+            {
+                "category": "1X2",
+                "name": "1 - Victòria Real Madrid",
+                "bookmaker": "Winamax",
+                "bookie_odd_winamax": 2.20,
+                "odd": 2.20,
+                "fair_odd": 2.15,
+                "model_prob": 46.5,
+                "edge": 2.30,
+                "freshness": "FRESH",
+                "is_stale": False,
+                "recommended_bet_eur": 12.0
             }
         ]
     }
@@ -250,7 +263,7 @@ def test_web_data_exporter_build_match_details_structure():
     assert c_line_85 is not None
     assert c_line_85["prob_over"] > 0
     assert c_line_85["winamax_over"] == 1.70
-    assert c_line_85["bet365_over"] == 1.72
+    assert c_line_85["bet365_over"] is None
     assert c_line_85["has_real_odds"] is True
 
     # Si una linia no te quota (ex: corners 12.5), les quotes han de ser estrictament None
@@ -277,8 +290,8 @@ def test_web_data_exporter_build_match_details_structure():
 
     bv = rec["best_value"]
     assert bv is not None
-    assert bv["ev_pct"] == 4.63
-    assert bv["bookmaker"] == "Bet365"
+    assert bv["ev_pct"] == 2.30
+    assert bv["bookmaker"] == "Winamax"
 
     adv = rec["advised_against"]
     assert isinstance(adv, list)

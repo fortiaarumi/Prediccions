@@ -34,13 +34,11 @@ from database.db_manager import DatabaseManager
 from scraper.jornada_resolver import JornadaResolver
 from scraper.referee_resolver import RefereeResolver
 from scraper.winamax_scraper import WinamaxScraper
-from scraper.bet365_scraper import Bet365Scraper
 from engine.match_predictor import MatchPredictor
 from engine.value_bet_engine import ValueBetEngine
 from engine.combo_bet_engine import ComboBetEngine
 from engine.combo_tracker import ComboTracker
 from engine.changelog_manager import ChangelogManager
-from engine.arbitrage_engine import ArbitrageEngine
 from model.rank_engine import RankEngine
 
 COMPETITIONS_META = [
@@ -120,12 +118,10 @@ class WebDataExporter:
         self.predictor = MatchPredictor()
         self.referee_resolver = RefereeResolver(db=self.db)
         self.winamax = WinamaxScraper(headless=True)
-        self.bet365 = Bet365Scraper(headless=True)
         self.value_engine = ValueBetEngine(kelly_fraction=0.25)
         self.combo_engine = ComboBetEngine()
         self.tracker = ComboTracker(db=self.db)
         self.changelog_mgr = ChangelogManager()
-        self.arbitrage_engine = ArbitrageEngine(min_profit_threshold=0.0)
         self.rank_engine = RankEngine(k_factor=32.0, league_teams_count=22.0)
         self.odds_alerts: List[Dict[str, Any]] = []
 
@@ -508,6 +504,15 @@ class WebDataExporter:
         4. Selector interactiu de línies (slider Córners, Gols, Targetes amb EV en temps real).
         5. Recomanacions (Màxima probabilitat separada de valor, millor +EV i mercats desaconsellats).
         """
+        # Compatibilitat de signatura amb dades antigues. Les recomanacions
+        # predictives accepten exclusivament quotes Winamax.
+        odds_bet365 = {}
+        bet_analysis = dict(bet_analysis or {})
+        bet_analysis["value_bets"] = [
+            item for item in bet_analysis.get("value_bets", [])
+            if "WINAMAX" in str(item.get("bookie") or item.get("bookmaker") or item.get("provenance") or "").upper()
+            and float(item.get("bookie_odd_winamax") or item.get("bookie_odd") or item.get("odd") or 0.0) > 1.0
+        ]
         h_id = home_data["id"]
         a_id = away_data["id"]
         c_meta = next((m for m in COMPETITIONS_META if m["id"] == competition_id), {})
@@ -1041,7 +1046,7 @@ class WebDataExporter:
             }
         }
 
-    def get_upcoming_predictions(self, competition_id: str, max_matches: int = 12, existing_match_odds: Optional[Dict[str, Any]] = None, existing_match_odds_b365: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def get_upcoming_predictions(self, competition_id: str, max_matches: int = 12, existing_match_odds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Recupera tots els partits de la jornada activa (tant els ja jugats com els pendents de disputar),
         calcula les prediccions completes, i per als partits ja disputats n'avalua el marcador final
@@ -1217,12 +1222,11 @@ class WebDataExporter:
                 except Exception:
                     pass
 
-            # Cuotes Winamax & Bet365
+            # Les prediccions només consulten i reutilitzen quotes de Winamax.
             odds = {}
             odds_b365 = {}
             bet_analysis = {"value_bets": []}
             w_has_1x2 = False
-            b_has_1x2 = False
 
             if not is_finished and not is_live_match and not match_is_past:
                 odds = self.winamax.get_match_odds(home_data["name"], away_data["name"], competition_id=competition_id)
@@ -1231,64 +1235,37 @@ class WebDataExporter:
                     if m_key in existing_match_odds:
                         odds = existing_match_odds[m_key]
 
-                odds_b365 = self.bet365.get_match_odds(
-                    home_data["name"],
-                    away_data["name"],
-                    competition_id=competition_id,
-                    match_pred=pred,
-                    winamax_odds=odds,
-                    match_date_time=match_date
-                )
             else:
                 if existing_match_odds:
                     m_key = f"{h_id}_{a_id}"
                     if m_key in existing_match_odds:
                         odds = existing_match_odds[m_key]
-                if existing_match_odds_b365:
-                    m_key = f"{h_id}_{a_id}"
-                    if m_key in existing_match_odds_b365:
-                        cand_b = existing_match_odds_b365[m_key]
-                        if cand_b.get("is_manual_override") or cand_b.get("provenance") in ("BET365_OFFICIAL_FEED", "BET365_MOVIODDS", "BET365_ODDS_DATA_API"):
-                            odds_b365 = cand_b
 
             w_has_1x2 = bool(odds and odds.get("matched") and (odds.get("1X2") or {}).get("1"))
-            b_is_stale = bool(odds_b365 and odds_b365.get("is_stale"))
-            b_unassociated = bool(not odds_b365 or not odds_b365.get("matched"))
-            b_has_1x2 = bool(odds_b365 and odds_b365.get("matched") and (odds_b365.get("1X2") or {}).get("1") and not b_is_stale)
 
-            # Rastreig d'alertes diferenciant absència d'1X2, obsolescència i mercats secundaris
+            # Les alertes indiquen només disponibilitat/frescor de Winamax.
             if not is_finished and not is_live_match and not match_is_past:
                 c_meta = [c for c in COMPETITIONS_META if c["id"] == competition_id]
                 c_name = c_meta[0]["name"] if c_meta else competition_id
-                h_norm = self.bet365._normalize(home_data["name"])
-                a_norm = self.bet365._normalize(away_data["name"])
+                h_norm = home_data["name"].strip().lower().replace(" ", "_")
+                a_norm = away_data["name"].strip().lower().replace(" ", "_")
 
-                if not w_has_1x2 or not b_has_1x2:
-                    missing_bookies = []
-                    if not w_has_1x2:
-                        missing_bookies.append("Winamax")
-                    if not b_has_1x2:
-                        missing_bookies.append("Bet365")
-
-                    m_stat_1x2 = (odds_b365.get("market_status") or {}).get("1X2") or {}
-                    reason_1x2 = m_stat_1x2.get("rejection_reason")
-
-                    if b_unassociated:
+                if not w_has_1x2:
+                    missing_bookies = ["Winamax"]
+                    w_status = (odds.get("market_status") or {}).get("1X2") or {}
+                    reason = w_status.get("rejection_reason")
+                    if not odds or not odds.get("matched"):
                         alert_type = "UNASSOCIATED_MATCH"
-                        alert_msg = f"Quotes 1X2 no detectades a {', '.join(missing_bookies)} (partit no associat) per a {home_data['name']} vs {away_data['name']}."
-                    elif b_is_stale or m_stat_1x2.get("stale") or reason_1x2 == "stale":
+                        alert_msg = f"Quotes 1X2 de Winamax no disponibles o partit no associat per a {home_data['name']} vs {away_data['name']}."
+                    elif odds.get("is_stale") or w_status.get("stale") or reason == "stale":
                         alert_type = "STALE_ODDS"
-                        alert_msg = f"Quotes 1X2 obsoletes o desactualitzades a Bet365 per al partit {home_data['name']} vs {away_data['name']}."
-                    elif m_stat_1x2.get("suspended") or reason_1x2 == "suspended":
+                        alert_msg = f"Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit {home_data['name']} vs {away_data['name']}."
+                    elif w_status.get("suspended") or reason == "suspended":
                         alert_type = "SUSPENDED_ODDS"
-                        alert_msg = f"Quotes 1X2 suspeses temporalment a Bet365 per al partit {home_data['name']} vs {away_data['name']}."
-                    elif reason_1x2 == "unverified":
-                        alert_type = "UNVERIFIED_ODDS"
-                        alert_msg = f"Quotes 1X2 no verificables (manca de confirmació) a Bet365 per al partit {home_data['name']} vs {away_data['name']}."
+                        alert_msg = f"Quotes 1X2 suspeses temporalment a Winamax per al partit {home_data['name']} vs {away_data['name']}."
                     else:
                         alert_type = "MISSING_1X2"
-                        alert_msg = f"Quotes 1X2 absents o no disponibles a {', '.join(missing_bookies)} per al partit {home_data['name']} vs {away_data['name']}."
-
+                        alert_msg = f"Quotes 1X2 de Winamax no disponibles per al partit {home_data['name']} vs {away_data['name']}."
                     alert_item = {
                         "id": f"{competition_id}_{h_norm}_{a_norm}",
                         "competition_id": competition_id,
@@ -1300,62 +1277,18 @@ class WebDataExporter:
                         "jornada": active_jornada,
                         "alert_type": alert_type,
                         "missing_winamax": not w_has_1x2,
-                        "missing_bet365": not b_has_1x2,
-                        "is_stale": b_is_stale,
-                        "is_unassociated": b_unassociated,
+                        "is_stale": bool(odds.get("is_stale")),
+                        "is_unassociated": not bool(odds.get("matched")),
                         "missing_bookmakers": missing_bookies,
                         "message": alert_msg
                     }
                     self.odds_alerts.append(alert_item)
 
-                # Comprovar si 1X2 està disponible però manquen mercats secundaris (Over/Under 2.5, BTTS)
-                b_ou25 = (odds_b365.get("over_under_2_5") or {}).get("Over 2.5") or (odds_b365.get("over_under_2_5") or {}).get("over")
-                b_btts = (odds_b365.get("btts") or {}).get("Sí") or (odds_b365.get("btts") or {}).get("yes")
-                if b_has_1x2 and (not b_ou25 or not b_btts):
-                    missing_sec = []
-                    sec_reasons = []
-                    b_m_stat = odds_b365.get("market_status") or {}
-                    if not b_ou25:
-                        ou_r = b_m_stat.get("over_under_2_5", {}).get("rejection_reason") or "absent"
-                        missing_sec.append("Over/Under 2.5")
-                        sec_reasons.append(f"Over/Under 2.5 ({ou_r})")
-                    if not b_btts:
-                        btts_r = b_m_stat.get("btts", {}).get("rejection_reason") or "absent"
-                        missing_sec.append("BTTS (Ambdós Marquen)")
-                        sec_reasons.append(f"BTTS ({btts_r})")
-
-                    alert_type = "MISSING_SECONDARY_MARKET"
-                    if all("suspended" in r for r in sec_reasons):
-                        alert_type = "SUSPENDED_SECONDARY_MARKET"
-                    elif all("stale" in r for r in sec_reasons):
-                        alert_type = "STALE_SECONDARY_MARKET"
-                    elif all("unverified" in r for r in sec_reasons):
-                        alert_type = "UNVERIFIED_SECONDARY_MARKET"
-
-                    sec_alert = {
-                        "id": f"sec_{competition_id}_{h_norm}_{a_norm}",
-                        "competition_id": competition_id,
-                        "competition_name": c_name,
-                        "matchup": f"{home_data['name']} vs {away_data['name']}",
-                        "home_team": home_data["name"],
-                        "away_team": away_data["name"],
-                        "date": match_date or "Pendent",
-                        "jornada": active_jornada,
-                        "alert_type": alert_type,
-                        "missing_markets": missing_sec,
-                        "market_reasons": sec_reasons,
-                        "missing_bookmakers": [f"Bet365 ({', '.join(sec_reasons)})"],
-                        "severity": "info",
-                        "message": f"Bet365 mercats secundaris no vàlids per a {home_data['name']} vs {away_data['name']}: {', '.join(sec_reasons)}."
-                    }
-                    self.odds_alerts.append(sec_alert)
-
-            bet_analysis = self.value_engine.analyze_match_betting(pred, odds, bet365_odds=odds_b365)
+            bet_analysis = self.value_engine.analyze_match_betting(pred, odds)
             # Cap fallback de contingència a les recomanacions actives: si no hi ha apostes +EV verificades, value_bets queda buit []
 
             pred["odds"] = odds
             pred["odds_winamax"] = odds
-            pred["odds_bet365"] = odds_b365
             pred["bet_analysis"] = bet_analysis
 
             # Extracció de probabilitats netes
@@ -1623,20 +1556,10 @@ class WebDataExporter:
                     "X": o_1x2.get("X"),
                     "2": o_1x2.get("2")
                 },
-                "odds_1x2_bet365": {
-                    "1": (odds_b365.get("1X2") or {}).get("1"),
-                    "X": (odds_b365.get("1X2") or {}).get("X"),
-                    "2": (odds_b365.get("1X2") or {}).get("2")
-                },
                 "odds_dc_winamax": {
                     "1X": o_dc.get("1X"),
                     "12": o_dc.get("12"),
                     "X2": o_dc.get("X2")
-                },
-                "odds_dc_bet365": {
-                    "1X": b_dc.get("1X"),
-                    "12": b_dc.get("12"),
-                    "X2": b_dc.get("X2")
                 },
                 "odds_ou25": {
                     "over": o_ou.get("over") or o_ou.get("Over 2.5"),
@@ -1646,10 +1569,6 @@ class WebDataExporter:
                     "over": o_ou.get("over") or o_ou.get("Over 2.5"),
                     "under": o_ou.get("under") or o_ou.get("Under 2.5")
                 },
-                "odds_ou25_bet365": {
-                    "over": (odds_b365.get("over_under_2_5") or {}).get("over") or (odds_b365.get("over_under_2_5") or {}).get("Over 2.5"),
-                    "under": (odds_b365.get("over_under_2_5") or {}).get("under") or (odds_b365.get("over_under_2_5") or {}).get("Under 2.5")
-                },
                 "odds_btts": {
                     "yes": o_btts.get("yes") or o_btts.get("Sí") or o_btts.get("si"),
                     "no": o_btts.get("no") or o_btts.get("No")
@@ -1658,23 +1577,14 @@ class WebDataExporter:
                     "yes": o_btts.get("yes") or o_btts.get("Sí") or o_btts.get("si"),
                     "no": o_btts.get("no") or o_btts.get("No")
                 },
-                "odds_btts_bet365": {
-                    "yes": (odds_b365.get("btts") or {}).get("yes") or (odds_b365.get("btts") or {}).get("Sí") or (odds_b365.get("btts") or {}).get("si"),
-                    "no": (odds_b365.get("btts") or {}).get("no") or (odds_b365.get("btts") or {}).get("No")
-                },
                 "odds_corners_winamax": odds.get("corners") or {},
-                "odds_corners_bet365": odds_b365.get("corners") or {},
                 "odds_cards_winamax": odds.get("cards") or {},
-                "odds_cards_bet365": odds_b365.get("cards") or {},
                 "url_winamax": odds.get("url") or "https://www.winamax.es",
-                "url_bet365": odds_b365.get("url") or "https://www.bet365.es",
                 "odds": odds,
                 "odds_winamax": odds,
-                "odds_bet365": odds_b365,
                 "has_winamax_odds": w_has_1x2,
-                "has_bet365_odds": b_has_1x2,
-                "missing_odds": not (w_has_1x2 and b_has_1x2) if (not is_finished and not match_is_past) else False,
-                "missing_bookmakers": [b for b, m in [("Winamax", not w_has_1x2), ("Bet365", not b_has_1x2)] if m] if (not is_finished and not match_is_past) else [],
+                "missing_odds": not w_has_1x2 if (not is_finished and not match_is_past) else False,
+                "missing_bookmakers": ["Winamax"] if (not is_finished and not match_is_past and not w_has_1x2) else [],
                 "value_bets": [vb for vb in bet_analysis.get("value_bets", []) if not vb.get("is_stale") and vb.get("status") != "OBSOLETE" and vb.get("freshness") not in ("STALE", "UNKNOWN")] if not is_finished else [],
                 "raw_pred": pred # per a càlculs posteriors
             })
@@ -2031,7 +1941,7 @@ class WebDataExporter:
         - Si avui encara NO és el dia d'inici (today < cluster_start_date) i no és forçat:
           Retorna buit (pendent de generar) per esperar al dia que comenci amb totes les quotes i info.
         - Si avui ja comença la jornada (today >= cluster_start_date) o force_regenerate:
-          Genera la suite de 6 combinades híbrides Winamax + Bet365 i les congela a la BD.
+          Genera les combinades amb quotes Winamax i les congela a la BD.
         """
         if force_regenerate:
             self.db.delete_combos_for_jornada(competition_id, jornada)
@@ -2048,6 +1958,7 @@ class WebDataExporter:
             safe_list = []
             semi_list = []
             risky_list = []
+            combos_data = {}
 
             for c in existing_combos:
                 legs_evaluated = []
@@ -2056,23 +1967,20 @@ class WebDataExporter:
 
                 for leg in c.get("legs", []):
                     m_str, h_id, a_id = self._resolve_leg_matchup_and_teams(leg, default_date="")
-                    match_row = None
+                    match_row = self._find_match_row_for_leg(
+                        leg, default_date="", competition_id=competition_id,
+                        home_team_id=h_id, away_team_id=a_id
+                    )
 
-                    if h_id and a_id:
-                        with self.db.get_connection() as conn:
-                            cursor = conn.cursor()
-                            cursor.execute(
-                                "SELECT * FROM matches WHERE home_team_id = ? AND away_team_id = ? ORDER BY CASE WHEN status = 'FINISHED' THEN 1 ELSE 2 END, date_time DESC LIMIT 1",
-                                (h_id, a_id)
-                            )
-                            row = cursor.fetchone()
-                            if row:
-                                match_row = dict(row)
-
-                    if not match_row:
-                        all_finished = False
-                        leg_status = "PENDING"
-                        actual_res = "Pendent de disputar"
+                    if not match_row or match_row.get("status") != "FINISHED":
+                        stored_status = str(leg.get("status") or "PENDING").upper()
+                        if stored_status in ("WON", "LOST", "VOID"):
+                            leg_status = stored_status
+                            actual_res = leg.get("actual_result") or "Resultat conservat de l'històric"
+                        else:
+                            all_finished = False
+                            leg_status = "PENDING"
+                            actual_res = "Pendent de disputar"
                     else:
                         leg_status, actual_res = self.tracker.evaluate_leg(leg, match_row)
 
@@ -2091,8 +1999,6 @@ class WebDataExporter:
                             conn_leg.commit()
 
                     w_odd = float(leg.get("bookie_odd_winamax") or leg.get("bookie_odd", 1.0))
-                    b365_odd_val = leg.get("bookie_odd_bet365")
-                    b365_odd = float(b365_odd_val) if b365_odd_val is not None else None
                     legs_evaluated.append({
                         "id": leg.get("id"),
                         "matchup": m_str,
@@ -2100,12 +2006,10 @@ class WebDataExporter:
                         "category": leg.get("category", ""),
                         "bookie_odd": w_odd,
                         "bookie_odd_winamax": w_odd,
-                        "bookie_odd_bet365": b365_odd,
                         "model_prob": float(leg.get("model_prob", 0.0)),
                         "date": leg.get("match_date", leg.get("date", "")),
                         "url": leg.get("url", ""),
                         "url_winamax": leg.get("url_winamax") or leg.get("url", "https://www.winamax.es"),
-                        "url_bet365": leg.get("url_bet365") or self.bet365.generate_combo_link([leg], competition_id),
                         "status": leg_status,
                         "actual_result": actual_res
                     })
@@ -2114,23 +2018,6 @@ class WebDataExporter:
                 odd = float(c.get("combined_odd", 1.0))
                 booster_pct = float(c.get("booster_pct") or self.combo_engine.calculate_winamax_booster(len(legs_evaluated)))
                 boosted_odd = round(odd * (1.0 + booster_pct / 100.0), 2) if booster_pct > 0 else odd
-
-                b365_comb_odd = 1.0
-                b365_has_all = True
-                for l in legs_evaluated:
-                    l_b365 = l.get("bookie_odd_bet365")
-                    if l_b365 is not None:
-                        try:
-                            b365_comb_odd *= float(l_b365)
-                        except (ValueError, TypeError):
-                            b365_has_all = False
-                    else:
-                        b365_has_all = False
-                b365_comb_final = round(b365_comb_odd, 2) if (b365_has_all and legs_evaluated) else None
-                b365_combo_url = self.bet365.generate_combo_link(legs_evaluated, competition_id)
-                b365_slip_text = self.bet365.format_bet365_slip_text(
-                    c.get("profile", ""), b365_comb_final, legs_evaluated, b365_combo_url
-                )
 
                 has_lost = any(l["status"] == "LOST" for l in legs_evaluated)
                 has_pending = any(l["status"] == "PENDING" for l in legs_evaluated)
@@ -2187,7 +2074,6 @@ class WebDataExporter:
                     "stake": stake,
                     "combined_odd": odd,
                     "combined_odd_winamax": odd,
-                    "combined_odd_bet365": b365_comb_final,
                     "combined_prob_pct": float(c.get("combined_prob_pct", 0.0)),
                     "fair_odd": float(c.get("fair_odd", 1.0)),
                     "ev_pct": float(c.get("ev_pct", 0.0)),
@@ -2197,8 +2083,6 @@ class WebDataExporter:
                     "potential_profit": round((stake * boosted_odd) - stake, 2),
                     "status": final_status,
                     "winamax_url": c.get("winamax_url", "https://www.winamax.es"),
-                    "bet365_url": b365_combo_url,
-                    "bet365_slip_text": b365_slip_text,
                     "progress": {
                         "won_count": won_cnt,
                         "lost_count": lost_cnt,
@@ -2260,28 +2144,18 @@ class WebDataExporter:
             if not c or not c.get("legs"):
                 return {}
             legs = []
-            b365_comb_odd = 1.0
-            has_b365_all = True
             for leg in c.get("legs", []):
                 w_odd = float(leg.get("bookie_odd_winamax") or leg.get("bookie_odd", 1.0))
-                b365_odd_val = leg.get("bookie_odd_bet365")
-                b365_odd = float(b365_odd_val) if b365_odd_val is not None else None
-                if b365_odd is not None:
-                    b365_comb_odd *= b365_odd
-                else:
-                    has_b365_all = False
                 legs.append({
                     "matchup": leg.get("matchup", ""),
                     "selection_name": leg.get("name", ""),
                     "category": leg.get("category", ""),
                     "bookie_odd": w_odd,
                     "bookie_odd_winamax": w_odd,
-                    "bookie_odd_bet365": b365_odd,
                     "model_prob": float(leg.get("model_prob", 0.0)),
                     "date": leg.get("date", ""),
                     "url": leg.get("url", ""),
                     "url_winamax": leg.get("url_winamax") or leg.get("url", "https://www.winamax.es"),
-                    "url_bet365": leg.get("url_bet365") or self.bet365.generate_combo_link([leg], competition_id),
                     "status": "PENDING",
                     "actual_result": "Pendent de disputar"
                 })
@@ -2292,12 +2166,6 @@ class WebDataExporter:
             boosted_odd = float(c.get("boosted_odd") or (round(odd * (1.0 + booster_pct / 100.0), 2) if booster_pct > 0 else odd))
             payout = round(stake * boosted_odd, 2)
             profit = round(payout - stake, 2)
-
-            b365_comb_final = round(b365_comb_odd, 2) if has_b365_all else None
-            b365_combo_url = self.bet365.generate_combo_link(legs, competition_id)
-            b365_slip_text = self.bet365.format_bet365_slip_text(
-                c.get("profile", ""), b365_comb_final, legs, b365_combo_url
-            )
 
             # Desar a la BD per garantir persistència durant tot el cap de setmana
             cat_code = c.get("category_code", "SAFE")
@@ -2321,7 +2189,6 @@ class WebDataExporter:
                 "stake": stake,
                 "combined_odd": odd,
                 "combined_odd_winamax": odd,
-                "combined_odd_bet365": b365_comb_final,
                 "combined_prob_pct": float(c.get("combined_prob_pct", 0.0)),
                 "fair_odd": float(c.get("fair_odd", 1.0)),
                 "ev_pct": float(c.get("ev_pct", 0.0)),
@@ -2331,8 +2198,6 @@ class WebDataExporter:
                 "potential_profit": profit,
                 "status": "PENDING",
                 "winamax_url": c.get("winamax_url", "https://www.winamax.es"),
-                "bet365_url": b365_combo_url,
-                "bet365_slip_text": b365_slip_text,
                 "progress": {
                     "won_count": 0,
                     "lost_count": 0,
@@ -2354,7 +2219,8 @@ class WebDataExporter:
             "has_started": True,
             "safe": [c for c in safe_list if c],
             "semi": [c for c in semi_list if c],
-            "risky": [c for c in risky_list if c]
+            "risky": [c for c in risky_list if c],
+            "unavailable_reasons": combos_data.get("unavailable_reasons", {})
         }
 
     def _normalize_date_iso(self, d_str: str) -> str:
@@ -2376,6 +2242,42 @@ class WebDataExporter:
                 elif len(parts[0]) == 4:
                     return f"{parts[0]}-{parts[1].zfill(2)}-{parts[2].zfill(2)}"
         return d_clean
+
+    def _find_match_row_for_leg(
+        self,
+        leg: Dict[str, Any],
+        default_date: str = "",
+        competition_id: str = "",
+        home_team_id: Optional[str] = None,
+        away_team_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Resol el resultat pel partit i la data exactes, no només pels noms d'equip."""
+        h_id = leg.get("home_team_id") or home_team_id
+        a_id = leg.get("away_team_id") or away_team_id
+        if not h_id or not a_id or not self.db:
+            return None
+
+        raw_date = leg.get("match_date") or leg.get("date") or default_date
+        match_date = self._normalize_date_iso(raw_date)
+        if len(match_date) != 10:
+            match_date = ""
+
+        sql = "SELECT * FROM matches WHERE home_team_id = ? AND away_team_id = ?"
+        params: List[Any] = [h_id, a_id]
+        leg_competition = leg.get("competition_id") or competition_id
+        if leg_competition and leg_competition != "DAILY":
+            sql += " AND competition_id = ?"
+            params.append(leg_competition)
+        sql += " ORDER BY CASE WHEN status = 'FINISHED' THEN 1 ELSE 2 END, date_time DESC"
+
+        with self.db.get_connection() as conn:
+            rows = conn.cursor().execute(sql, params).fetchall()
+        for row in rows:
+            candidate = dict(row)
+            if match_date and self._normalize_date_iso(candidate.get("date_time")) != match_date:
+                continue
+            return candidate
+        return None
 
     def _format_catalan_date(self, iso_date: str) -> str:
         if not iso_date or len(iso_date) < 10:
@@ -2515,18 +2417,9 @@ class WebDataExporter:
                         # Només per al dia d'avui es cerquen quotes de mercat per a les combinades diàries
                         if target_date == today_iso and mr.get("status") != "FINISHED":
                             odds = self.winamax.get_match_odds(mr["home_name"], mr["away_name"], competition_id=mr["competition_id"])
-                            odds_b365 = self.bet365.get_match_odds(
-                                mr["home_name"],
-                                mr["away_name"],
-                                competition_id=mr["competition_id"],
-                                match_pred=single_pred,
-                                winamax_odds=odds,
-                                match_date_time=mr.get("date_time")
-                            )
                             single_pred["odds"] = odds
                             single_pred["odds_winamax"] = odds
-                            single_pred["odds_bet365"] = odds_b365
-                            single_pred["bet_analysis"] = self.value_engine.analyze_match_betting(single_pred, odds, bet365_odds=odds_b365)
+                            single_pred["bet_analysis"] = self.value_engine.analyze_match_betting(single_pred, odds)
 
                         day_matches.append(single_pred)
                         existing_matchup_keys.update(keys_to_test)
@@ -2579,6 +2472,8 @@ class WebDataExporter:
             safe_list = []
             semi_list = []
             risky_list = []
+            previous_day = previous_data.get("daily_combos", {}).get("by_date", {}).get(target_date, {})
+            unavailable_reasons = dict(previous_day.get("unavailable_reasons") or {})
 
             has_matches = (len(day_matches) > 0 or len(existing_daily) > 0)
 
@@ -2587,13 +2482,12 @@ class WebDataExporter:
                 league_note = "Sense partits programats per a avui a cap de les 7 lligues analitzades."
             elif len(day_matches) == 1:
                 m_title = day_matches[0].get("matchup") or "Partit Únic"
-                league_note = f"Partit únic d'avui: {m_title} · Suite de combinades multimerkat del mateix partit"
+                league_note = f"Partit únic d'avui: {m_title} · Calen dos partits diferents per generar combinades."
             elif len(comps_involved) == 1:
                 league_note = f"Partits exclusius de {comp_names[0]} d'avui ({len(day_matches)} partits)"
             else:
                 league_note = f"Partits del dia de múltiples lligues ({', '.join(comp_names)}) · {len(day_matches)} partits"
 
-            expected_combos_count = 6 if len(day_matches) >= 4 else (len(day_matches) * 2 if len(day_matches) in [1, 2, 3] else 2)
             existing_unique_matchups = set()
             for c in existing_daily:
                 for leg in c.get("legs", []):
@@ -2603,11 +2497,14 @@ class WebDataExporter:
 
             # Si el dia té 2 o més partits, una suite existent que només contingui seleccions d'1 sol partit
             # és un residu d'una execució prèvia amb partits incomplets i s'ha de regenerar.
-            is_single_match_residue = (len(day_matches) >= 2 and len(existing_unique_matchups) < 2)
+            is_single_match_residue = (
+                target_date == today_iso
+                and len(day_matches) >= 2
+                and len(existing_unique_matchups) < 2
+            )
 
             has_valid_suite = (
                 existing_daily
-                and len(existing_daily) >= expected_combos_count
                 and all(len(c.get("legs", [])) > 0 for c in existing_daily)
                 and not is_single_match_residue
             )
@@ -2620,22 +2517,22 @@ class WebDataExporter:
 
                     for leg in c.get("legs", []):
                         m_str, h_id, a_id = self._resolve_leg_matchup_and_teams(leg, default_date=target_date)
-                        match_row = None
-                        if h_id and a_id:
-                            with self.db.get_connection() as conn:
-                                cursor = conn.cursor()
-                                cursor.execute(
-                                    "SELECT * FROM matches WHERE home_team_id = ? AND away_team_id = ? ORDER BY CASE WHEN status = 'FINISHED' THEN 1 ELSE 2 END, date_time DESC LIMIT 1",
-                                    (h_id, a_id)
-                                )
-                                row = cursor.fetchone()
-                                if row:
-                                    match_row = dict(row)
+                        match_row = self._find_match_row_for_leg(
+                            leg, default_date=target_date,
+                            home_team_id=h_id, away_team_id=a_id
+                        )
 
                         if not match_row or match_row.get("status") != "FINISHED":
-                            all_finished = False
-                            leg_status = "PENDING"
-                            actual_res = "Pendent de disputar"
+                            # Si falta el partit a la taula de resultats, conserva l'estat terminal
+                            # ja verificat a la cama: no converteixis un LOST/VOID històric en PENDING.
+                            stored_status = str(leg.get("status") or "PENDING").upper()
+                            if stored_status in ("WON", "LOST", "VOID"):
+                                leg_status = stored_status
+                                actual_res = leg.get("actual_result") or "Resultat conservat de l'històric"
+                            else:
+                                all_finished = False
+                                leg_status = "PENDING"
+                                actual_res = "Pendent de disputar"
                         else:
                             leg_status, actual_res = self.tracker.evaluate_leg(leg, match_row)
 
@@ -2654,8 +2551,6 @@ class WebDataExporter:
                                 conn_leg.commit()
 
                         w_odd = float(leg.get("bookie_odd_winamax") or leg.get("bookie_odd", 1.0))
-                        b365_odd_val = leg.get("bookie_odd_bet365")
-                        b365_odd = float(b365_odd_val) if b365_odd_val is not None else None
                         legs_evaluated.append({
                             "id": leg.get("id"),
                             "matchup": m_str,
@@ -2663,12 +2558,10 @@ class WebDataExporter:
                             "category": leg.get("category", ""),
                             "bookie_odd": w_odd,
                             "bookie_odd_winamax": w_odd,
-                            "bookie_odd_bet365": b365_odd,
                             "model_prob": float(leg.get("model_prob", 0.0)),
                             "date": leg.get("match_date", leg.get("date", target_date)),
                             "url": leg.get("url", ""),
                             "url_winamax": leg.get("url_winamax") or leg.get("url", "https://www.winamax.es"),
-                            "url_bet365": leg.get("url_bet365") or self.bet365.generate_combo_link([leg], "DAILY"),
                             "status": leg_status,
                             "actual_result": actual_res
                         })
@@ -2677,23 +2570,6 @@ class WebDataExporter:
                     odd = float(c.get("combined_odd", 1.0))
                     booster_pct = float(c.get("booster_pct") or self.combo_engine.calculate_winamax_booster(len(legs_evaluated)))
                     boosted_odd = round(odd * (1.0 + booster_pct / 100.0), 2) if booster_pct > 0 else odd
-
-                    b365_comb_odd = 1.0
-                    b365_has_all = True
-                    for l in legs_evaluated:
-                        l_b365 = l.get("bookie_odd_bet365")
-                        if l_b365 is not None:
-                            try:
-                                b365_comb_odd *= float(l_b365)
-                            except (ValueError, TypeError):
-                                b365_has_all = False
-                        else:
-                            b365_has_all = False
-                    b365_comb_final = round(b365_comb_odd, 2) if (b365_has_all and legs_evaluated) else None
-                    b365_combo_url = self.bet365.generate_combo_link(legs_evaluated, "DAILY")
-                    b365_slip_text = self.bet365.format_bet365_slip_text(
-                        c.get("profile", ""), b365_comb_final, legs_evaluated, b365_combo_url
-                    )
 
                     has_lost = any(l["status"] == "LOST" for l in legs_evaluated)
                     has_pending = any(l["status"] == "PENDING" for l in legs_evaluated)
@@ -2740,7 +2616,8 @@ class WebDataExporter:
                     lost_cnt = sum(1 for l in legs_evaluated if l["status"] == "LOST")
                     pending_cnt = sum(1 for l in legs_evaluated if l["status"] == "PENDING")
                     total_cnt = len(legs_evaluated)
-                    progress_pct = round((won_cnt + lost_cnt) / total_cnt * 100.0, 1) if total_cnt > 0 else 0.0
+                    void_cnt = sum(1 for l in legs_evaluated if l["status"] == "VOID")
+                    progress_pct = round((won_cnt + lost_cnt + void_cnt) / total_cnt * 100.0, 1) if total_cnt > 0 else 0.0
 
                     combo_obj = {
                         "id": c.get("id"),
@@ -2749,7 +2626,6 @@ class WebDataExporter:
                         "stake": stake,
                         "combined_odd": odd,
                         "combined_odd_winamax": odd,
-                        "combined_odd_bet365": b365_comb_final,
                         "combined_prob_pct": float(c.get("combined_prob_pct", 0.0)),
                         "fair_odd": float(c.get("fair_odd", 1.0)),
                         "ev_pct": float(c.get("ev_pct", 0.0)),
@@ -2759,15 +2635,17 @@ class WebDataExporter:
                         "potential_profit": profit,
                         "status": final_status,
                         "winamax_url": c.get("winamax_url", "https://www.winamax.es"),
-                        "bet365_url": b365_combo_url,
-                        "bet365_slip_text": b365_slip_text,
                         "progress": {
                             "won_count": won_cnt,
                             "lost_count": lost_cnt,
+                            "void_count": void_cnt,
                             "pending_count": pending_cnt,
                             "total_count": total_cnt,
                             "progress_pct": progress_pct,
-                            "summary": f"{won_cnt}/{total_cnt} encertats" + (f" · {pending_cnt} pendents" if pending_cnt > 0 else "")
+                            "summary": f"{won_cnt}/{total_cnt} encertats"
+                                + (f" · {lost_cnt} fallades" if lost_cnt > 0 else "")
+                                + (f" · {void_cnt} anul·lades" if void_cnt > 0 else "")
+                                + (f" · {pending_cnt} pendents" if pending_cnt > 0 else "")
                         },
                         "legs": legs_evaluated
                     }
@@ -2789,16 +2667,8 @@ class WebDataExporter:
                     if not c or not c.get("legs"):
                         return {}
                     legs = []
-                    b365_comb_odd = 1.0
-                    has_b365_all = True
                     for leg in c.get("legs", []):
                         w_odd = float(leg.get("bookie_odd_winamax") or leg.get("bookie_odd", 1.0))
-                        b365_odd_val = leg.get("bookie_odd_bet365")
-                        b365_odd = float(b365_odd_val) if b365_odd_val is not None else None
-                        if b365_odd is not None:
-                            b365_comb_odd *= b365_odd
-                        else:
-                            has_b365_all = False
                         sel_name = leg.get("name") or leg.get("selection_name", "")
                         if isinstance(sel_name, str) and ("{'id':" in sel_name or '{"id":' in sel_name):
                             import re
@@ -2809,12 +2679,10 @@ class WebDataExporter:
                             "category": leg.get("category", ""),
                             "bookie_odd": w_odd,
                             "bookie_odd_winamax": w_odd,
-                            "bookie_odd_bet365": b365_odd,
                             "model_prob": float(leg.get("model_prob", 0.0)),
                             "date": leg.get("date", target_date),
                             "url": leg.get("url", ""),
                             "url_winamax": leg.get("url_winamax") or leg.get("url", "https://www.winamax.es"),
-                            "url_bet365": leg.get("url_bet365") or self.bet365.generate_combo_link([leg], "DAILY"),
                             "status": "PENDING",
                             "actual_result": "Pendent de disputar"
                         })
@@ -2825,12 +2693,6 @@ class WebDataExporter:
                     boosted_odd = float(c.get("boosted_odd") or (round(odd * (1.0 + booster_pct / 100.0), 2) if booster_pct > 0 else odd))
                     payout = round(stake * boosted_odd, 2)
                     profit = round(payout - stake, 2)
-
-                    b365_comb_final = round(b365_comb_odd, 2) if has_b365_all else None
-                    b365_combo_url = self.bet365.generate_combo_link(legs, "DAILY")
-                    b365_slip_text = self.bet365.format_bet365_slip_text(
-                        c.get("profile", ""), b365_comb_final, legs, b365_combo_url
-                    )
 
                     cat_code = c.get("category_code", "SAFE")
                     profile_name = f"{cat_code}_{prof_idx}"
@@ -2854,7 +2716,6 @@ class WebDataExporter:
                         "stake": stake,
                         "combined_odd": odd,
                         "combined_odd_winamax": odd,
-                        "combined_odd_bet365": b365_comb_final,
                         "combined_prob_pct": float(c.get("combined_prob_pct", 0.0)),
                         "fair_odd": float(c.get("fair_odd", 1.0)),
                         "ev_pct": float(c.get("ev_pct", 0.0)),
@@ -2864,8 +2725,6 @@ class WebDataExporter:
                         "potential_profit": profit,
                         "status": "PENDING",
                         "winamax_url": c.get("winamax_url", "https://www.winamax.es"),
-                        "bet365_url": b365_combo_url,
-                        "bet365_slip_text": b365_slip_text,
                         "progress": {
                             "won_count": 0,
                             "lost_count": 0,
@@ -2880,6 +2739,21 @@ class WebDataExporter:
                 safe_list = [format_and_save_daily_combo(c, idx) for idx, c in enumerate(combos_data.get("safe", []), 1) if c]
                 semi_list = [format_and_save_daily_combo(c, idx) for idx, c in enumerate(combos_data.get("semi", []), 1) if c]
                 risky_list = [format_and_save_daily_combo(c, idx) for idx, c in enumerate(combos_data.get("risky", []), 1) if c]
+                unavailable_reasons = dict(combos_data.get("unavailable_reasons") or {})
+
+            for category, found in (("SAFE", len(safe_list)), ("SEMI", len(semi_list)), ("RISKY", len(risky_list))):
+                if found >= 2 or category in unavailable_reasons:
+                    continue
+                if target_date < today_iso:
+                    unavailable_reasons[category] = (
+                        f"Històric parcial: {found}/2 combinades {category} conservades. "
+                        "Les quotes candidates originals no es van desar, així que no es pot reconstruir per què falta la resta."
+                    )
+                else:
+                    unavailable_reasons[category] = (
+                        f"Hi ha {found}/2 combinades {category} congelades per a aquesta data. "
+                        "Es preserven les seleccions existents; la factibilitat de les quotes que falten no es pot inferir d'aquest registre."
+                    )
 
             by_date[target_date] = {
                 "date": target_date,
@@ -2889,7 +2763,8 @@ class WebDataExporter:
                 "league_note": league_note,
                 "safe": [c for c in safe_list if c],
                 "semi": [c for c in semi_list if c],
-                "risky": [c for c in risky_list if c]
+                "risky": [c for c in risky_list if c],
+                "unavailable_reasons": unavailable_reasons
             }
 
         # 3. Preparar available_dates amb metadades riques
@@ -2924,7 +2799,8 @@ class WebDataExporter:
             "league_note": active_suite.get("league_note", ""),
             "safe": active_suite.get("safe", []),
             "semi": active_suite.get("semi", []),
-            "risky": active_suite.get("risky", [])
+            "risky": active_suite.get("risky", []),
+            "unavailable_reasons": active_suite.get("unavailable_reasons", {})
         }
 
     def get_financial_ledger(self) -> Dict[str, Any]:
@@ -3282,7 +3158,6 @@ class WebDataExporter:
         # Carregar dades prèvies de la web per protecció contra caigudes de Winamax o execució cloud
         previous_data = {}
         existing_match_odds = {}
-        existing_match_odds_b365 = {}
         if WEB_DATA_FILE.exists():
             try:
                 with open(WEB_DATA_FILE, "r", encoding="utf-8") as f:
@@ -3293,49 +3168,33 @@ class WebDataExporter:
                         aid = pm.get("away_team", {}).get("id")
                         if hid and aid:
                             key = f"{hid}_{aid}"
-                            o_1x2 = pm.get("odds_1x2_winamax") or pm.get("odds_1x2")
+                            # La memòria cau predictiva només pot recuperar camps
+                            # etiquetats explícitament com a quotes Winamax.
+                            o_1x2 = pm.get("odds_1x2_winamax") or {}
                             if o_1x2 and o_1x2.get("1") is not None:
+                                cached_value_bets = [
+                                    vb for vb in (pm.get("value_bets") or [])
+                                    if (
+                                        "WINAMAX" in str(vb.get("bookie") or vb.get("provenance") or "").upper()
+                                        and (vb.get("bookie_odd_winamax") is not None or vb.get("bookie_odd") is not None)
+                                    )
+                                ]
                                 existing_match_odds[key] = {
                                     "matched": True,
                                     "1X2": o_1x2,
-                                    "over_under_2_5": pm.get("odds_ou25_winamax", pm.get("odds_ou25", {})),
-                                    "btts": pm.get("odds_btts_winamax", pm.get("odds_btts", {})),
+                                    "over_under_2_5": pm.get("odds_ou25_winamax", {}),
+                                    "btts": pm.get("odds_btts_winamax", {}),
                                     "corners": pm.get("odds_corners_winamax", {}),
                                     "cards": pm.get("odds_cards_winamax", {}),
                                     "double_chance": pm.get("odds_dc_winamax", {}),
                                     "url": pm.get("url_winamax", "https://www.winamax.es"),
-                                    "cached_value_bets": pm.get("value_bets", [])
-                                }
-                            o_b365_1x2 = pm.get("odds_1x2_bet365")
-                            ou_b365 = pm.get("odds_ou25_bet365", {})
-                            btts_b365 = pm.get("odds_btts_bet365", {})
-                            is_synth = (ou_b365 == {"over": 1.98, "under": 1.87} or btts_b365 == {"yes": 1.93, "no": 1.92})
-                            is_valid_origin = pm.get("is_manual_override") or pm.get("odds_bet365", {}).get("provenance") in ("BET365_OFFICIAL_FEED", "BET365_MOVIODDS", "BET365_ODDS_DATA_API")
-                            if o_b365_1x2 and o_b365_1x2.get("1") is not None and not is_synth and is_valid_origin:
-                                existing_match_odds_b365[key] = {
-                                    "matched": True,
-                                    "is_manual_override": pm.get("is_manual_override", False),
-                                    "provenance": pm.get("odds_bet365", {}).get("provenance", "BET365_MOVIODDS"),
-                                    "1X2": o_b365_1x2,
-                                    "over_under_2_5": ou_b365,
-                                    "btts": btts_b365,
-                                    "corners": pm.get("odds_corners_bet365", {}),
-                                    "cards": pm.get("odds_cards_bet365", {}),
-                                    "double_chance": pm.get("odds_dc_bet365", {}),
-                                    "url": pm.get("url_bet365", "https://www.bet365.es")
+                                    "cached_value_bets": cached_value_bets
                                 }
             except Exception as e:
                 print(f"   [!] Error llegint memòria cau prèvia de {WEB_DATA_FILE}: {e}")
 
         all_referee_updates = []
         seen_referee_match_ids: set = set()  # Per deduplicar dins de la mateixa execució
-
-        # Escalfament de quotes oficials Bet365 via MoviOdds (1 sola crida comprimida per a totes les lligues)
-        try:
-            from scraper.moviodds_client import MoviOddsClient
-            MoviOddsClient.get_instance().fetch_feed()
-        except Exception as e:
-            print(f"   [!] Error inicialitzant MoviOddsClient: {e}")
 
         # 1. Processar cada lliga
         for meta in COMPETITIONS_META:
@@ -3348,7 +3207,7 @@ class WebDataExporter:
             power_rankings[cid] = pr
 
             # B) Prediccions i Historial de Jornades
-            pred_data = self.get_upcoming_predictions(cid, existing_match_odds=existing_match_odds, existing_match_odds_b365=existing_match_odds_b365)
+            pred_data = self.get_upcoming_predictions(cid, existing_match_odds=existing_match_odds)
             if pred_data.get("referee_updates"):
                 for ru in pred_data["referee_updates"]:
                     mid = ru.get("match_id")
@@ -3404,33 +3263,21 @@ class WebDataExporter:
                     if stake_val is None:
                         stake_val = vb.get("stake_pct", 2.5)
 
-                    bookie_name = vb.get("bookie") or ("Bet365" if vb.get("provenance") == "BET365" else "Winamax")
-                    w_odd_val = vb.get("bookie_odd_winamax")
-                    b365_odd_val = vb.get("bookie_odd_bet365")
-
-                    active_odd = float(vb.get("bookie_odd") or (b365_odd_val if bookie_name == "Bet365" else w_odd_val) or 1.0)
-                    w_odd = float(w_odd_val) if w_odd_val is not None else (active_odd if bookie_name == "Winamax" else None)
-                    b365_odd = float(b365_odd_val) if b365_odd_val is not None else (active_odd if bookie_name == "Bet365" else None)
+                    source = str(vb.get("bookie") or vb.get("provenance") or "WINAMAX").upper()
+                    if "WINAMAX" not in source:
+                        continue
+                    w_odd_val = vb.get("bookie_odd_winamax") or vb.get("bookie_odd")
+                    if w_odd_val is None or float(w_odd_val) <= 1.0:
+                        continue
+                    w_odd = float(w_odd_val)
+                    active_odd = w_odd
 
                     p_push = float(vb.get("push_prob", 0.0)) / 100.0
-                    edge_w = round((p_calc * w_odd + p_push - 1.0) * 100.0, 1) if w_odd is not None else None
-                    edge_b365 = round((p_calc * b365_odd + p_push - 1.0) * 100.0, 1) if b365_odd is not None else None
-                    edge_active = round(float(edge_val), 1)
+                    edge_active = round((p_calc * w_odd + p_push - 1.0) * 100.0, 1)
 
                     from scraper.winamax_scraper import WINAMAX_TOURNAMENTS
                     w_base = f"https://www.winamax.es/apuestas-deportivas/sports/1/{WINAMAX_TOURNAMENTS.get(cid, '32')}"
                     w_match_url = vb.get("url") or m.get("odds", {}).get("url") or w_base
-                    b365_match_url = m.get("odds_bet365", {}).get("url") or "https://www.bet365.es/#/AS/B1/"
-
-                    rejection_reason_b365 = None
-                    if b365_odd is None:
-                        b365_m = m.get("odds_bet365", {})
-                        if not b365_m or not b365_m.get("matched"):
-                            rejection_reason_b365 = "Partit no associat a Bet365"
-                        elif b365_m.get("is_stale"):
-                            rejection_reason_b365 = "Quotes Bet365 obsoletes"
-                        else:
-                            rejection_reason_b365 = "Línia de mercat no oferta per Bet365"
 
                     all_value_bets.append({
                         "competition_id": cid,
@@ -3441,22 +3288,18 @@ class WebDataExporter:
                         "category": vb.get("category"),
                         "market_type": vb.get("market_type"),
                         "market_format": vb.get("market_format"),
-                        "bookie": bookie_name,
-                        "provenance": vb.get("provenance") or ("BET365" if bookie_name == "Bet365" else "WINAMAX"),
+                        "bookie": "Winamax",
+                        "provenance": "WINAMAX",
                         "bookie_odd": active_odd,
                         "bookie_odd_winamax": w_odd,
-                        "bookie_odd_bet365": b365_odd,
-                        "rejection_reason_bet365": rejection_reason_b365,
                         "model_prob": float(vb.get("model_prob", 0.0)),
                         "push_prob": float(vb.get("push_prob", 0.0)),
                         "loss_prob": float(vb.get("loss_prob", 0.0)),
                         "fair_odd": float(vb.get("fair_odd", 1.0)),
                         "edge_pct": edge_active,
-                        "edge_pct_winamax": edge_w,
-                        "edge_pct_bet365": edge_b365,
+                        "edge_pct_winamax": edge_active,
                         "kelly_stake": round(float(stake_val), 1),
-                        "winamax_url": w_match_url,
-                        "bet365_url": b365_match_url
+                        "winamax_url": w_match_url
                     })
 
             # C) 6 Combinades per lliga i seguiment multijornada
@@ -3526,33 +3369,6 @@ class WebDataExporter:
         combos["DAILY"] = daily_combos
 
 
-        # Auditoria de cobertura i frescor de quotes per competició
-        audit_stats = self.compute_audit_stats(predictions)
-
-        print("\n" + "=" * 116)
-        print("📊 AUDITORIA DE COBERTURA I FRESCOR DE QUOTES (BET365 / MOVIODDS)")
-        print("=" * 116)
-        print(f"{'COMPETICIÓ':<14} | {'ELEG.':<5} | {'ASSOC.':<6} | {'1X2':<5} | {'O/U2.5':<6} | {'BTTS':<5} | {'CÓRN':<5} | {'TARG':<5} | {'ABSENT':<7} | {'OBSOLET':<7} | {'SUSPÈS':<6} | {'NO VERIF':<8} | {'NO ASSOC':<8}")
-        print("-" * 116)
-        tot_e = tot_a = tot_1 = tot_ou = tot_bt = tot_co = tot_ca = tot_ab = tot_st = tot_su = tot_uv = tot_un = 0
-        for cid, st in audit_stats.items():
-            tot_e += st["eligible"]
-            tot_a += st["associated"]
-            tot_1 += st["valid_1x2"]
-            tot_ou += st["valid_ou25"]
-            tot_bt += st["valid_btts"]
-            tot_co += st["valid_corners"]
-            tot_ca += st["valid_cards"]
-            tot_ab += st.get("discarded_absent", 0)
-            tot_st += st["discarded_stale"]
-            tot_su += st["discarded_suspended"]
-            tot_uv += st["discarded_unverified"]
-            tot_un += st["discarded_unmatched"]
-            print(f"{cid:<14} | {st['eligible']:<5} | {st['associated']:<6} | {st['valid_1x2']:<5} | {st['valid_ou25']:<6} | {st['valid_btts']:<5} | {st['valid_corners']:<5} | {st['valid_cards']:<5} | {st.get('discarded_absent', 0):<7} | {st['discarded_stale']:<7} | {st['discarded_suspended']:<6} | {st['discarded_unverified']:<8} | {st['discarded_unmatched']:<8}")
-        print("-" * 116)
-        print(f"{'TOTAL':<14} | {tot_e:<5} | {tot_a:<6} | {tot_1:<5} | {tot_ou:<6} | {tot_bt:<5} | {tot_co:<5} | {tot_ca:<5} | {tot_ab:<7} | {tot_st:<7} | {tot_su:<6} | {tot_uv:<8} | {tot_un:<8}")
-        print("=" * 116 + "\n")
-
         # Eliminat qualsevol fallback a previous_data["value_bets"]:
         # Si no hi ha oportunitats noves i verificades, all_value_bets ha de quedar buit [].
         # Les recomanacions actives mai no poden mostrar quotes obsoletes o caducades com a +EV vigent.
@@ -3560,16 +3376,15 @@ class WebDataExporter:
         # Ordenar Value bets pel millor edge %
         all_value_bets.sort(key=lambda x: (float(x.get("edge_pct")) if x.get("edge_pct") is not None else -999.0), reverse=True)
 
-        # 3. Arbitratge Esportiu (Surebets / "Diners Segurs")
-        print("[*] Escanejant oportunitats d'Arbitratge Esportiu (Surebets)...")
-        arbitrage_report = self.arbitrage_engine.scan_all_matches(all_predicted_matches_flat)
-        # Preservar bookmakers_status i timestamps del daemon si ja existien a web/data/data.json (FASE 4)
-        if previous_data.get("arbitrage", {}).get("bookmakers_status"):
-            arbitrage_report["bookmakers_status"] = previous_data["arbitrage"]["bookmakers_status"]
-        if previous_data.get("arbitrage", {}).get("last_generation"):
-            arbitrage_report["last_generation"] = previous_data["arbitrage"]["last_generation"]
-        if previous_data.get("arbitrage", {}).get("cycle_duration_seconds") is not None:
-            arbitrage_report["cycle_duration_seconds"] = previous_data["arbitrage"]["cycle_duration_seconds"]
+        # La pestanya de Surebets s'alimenta de la seva integració Supabase activa.
+        # El pipeline predictiu ja no escaneja ni exporta arbitratges locals antics.
+        arbitrage_report = {
+            "surebets": [],
+            "near_arbs": [],
+            "summary": {"total_surebets": 0, "total_near_arbs": 0},
+            "bookmakers_status": {},
+            "source": "supabase_surebet_monitor"
+        }
 
         # 4. Simulació Financera
         print("[*] Calculant resum financer 'Què hagués passat si...'...")
@@ -3598,10 +3413,10 @@ class WebDataExporter:
             notes=["Sincronització de les darreres dades i mètriques del model."] if not new_referee_updates and not effective_matches else None
         )
 
-        # 4. Alerta de quotes no detectades a Winamax / Bet365
+        # 4. Alerta de quotes Winamax no disponibles
         if self.odds_alerts:
             print("\n" + "=" * 78)
-            print(f"⚠️  [ALERTA CRÍTICA DE DADES] S'han detectat {len(self.odds_alerts)} partits sense quotes a Winamax / Bet365:")
+            print(f"⚠️  [ALERTA DE DADES] S'han detectat {len(self.odds_alerts)} partits sense quotes a Winamax:")
             for a in self.odds_alerts:
                 missing_str = ', '.join(a.get('missing_bookmakers') or a.get('missing_markets') or [])
                 print(f"   • [{a['competition_name']}] {a['matchup']} ({a['date']}) -> Falten: {missing_str}")
@@ -3661,7 +3476,7 @@ class WebDataExporter:
             "power_rankings": power_rankings,
             "predictions": predictions,
             "value_bets": all_value_bets,
-            "archived_unverified_bets": previous_data.get("value_bets", []) if len(all_value_bets) == 0 and previous_data.get("value_bets") else [],
+            "archived_unverified_bets": [],
             "arbitrage": arbitrage_report,
             "combos": combos,
             "daily_combos": daily_combos,
@@ -3669,6 +3484,22 @@ class WebDataExporter:
             "odds_alerts": self.odds_alerts,
             "has_missing_odds": len(self.odds_alerts) > 0
         }
+
+        def strip_predictive_legacy_sources(value):
+            if isinstance(value, dict):
+                return {
+                    key: strip_predictive_legacy_sources(item)
+                    for key, item in value.items()
+                    if "bet365" not in str(key).lower() and "moviodds" not in str(key).lower()
+                }
+            if isinstance(value, list):
+                return [strip_predictive_legacy_sources(item) for item in value]
+            return value
+
+        # Les prediccions noves s'exporten només amb Winamax. La secció `arbitrage`
+        # queda fora d'aquest filtre perquè la gestiona Supabase/SurebetMonitor.
+        for section in ("predictions", "value_bets", "archived_unverified_bets", "combos", "daily_combos"):
+            payload[section] = strip_predictive_legacy_sources(payload.get(section))
 
         # 6. Escriure a fitxer
         WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)

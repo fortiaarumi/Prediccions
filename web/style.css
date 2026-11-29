@@ -6717,9 +6717,13 @@ body {
 
 /* === SUREBETS MINIMALIST REDESIGN === */
 #section-surebets {
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 16px;
+}
+
+#section-surebets.active {
+  display: flex;
 }
 
 .sb-header-card {

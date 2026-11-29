@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=3.2.2">
+  <link rel="stylesheet" href="style.css?v=4.0.0">
 </head>
 <body>
   <!-- Header / Navigation Bar -->
@@ -88,7 +88,7 @@
         <span class="odds-alert-icon">⚠️</span>
         <div class="odds-alert-text">
           <strong>Alerta de Quotes:</strong>
-          <span id="odds-alert-msg">S'han detectat partits sense quotes oficials a Winamax o Bet365.</span>
+          <span id="odds-alert-msg">S'han detectat partits sense quotes disponibles a Winamax.</span>
         </div>
       </div>
       <button class="btn-review-odds" id="btn-open-odds-modal" onclick="openOddsModal()">
@@ -105,18 +105,6 @@
         <input type="text" id="global-search" placeholder="Cercar equip, partit o selecció..." aria-label="Cercar">
       </div>
 
-      <!-- Selector Oficial de Casa d'Apostes (Winamax vs Bet365) -->
-      <div class="bookie-toggle-wrapper" id="bookie-toggle-wrapper" title="Selecciona la casa d'apostes per visualitzar cuotes, combinades i enllaços directes">
-        <span class="bookie-toggle-lbl">Cuotes:</span>
-        <div class="bookie-toggle-group" role="group" aria-label="Casa d'apostes">
-          <button type="button" class="bookie-pill-btn active" data-bookie="WINAMAX" id="btn-bookie-winamax" onclick="setBookie('WINAMAX')">
-            <span class="bookie-indicator-dot dot-winamax"></span>🔴 Winamax
-          </button>
-          <button type="button" class="bookie-pill-btn" data-bookie="BET365" id="btn-bookie-bet365" onclick="setBookie('BET365')">
-            <span class="bookie-indicator-dot dot-bet365"></span>🟢 Bet365
-          </button>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -440,7 +428,7 @@
       <div class="section-hero">
         <div>
           <h1 class="section-title">🎯 Combinades Recomanades · Suite de 6 Apostes</h1>
-          <p class="section-subtitle" id="combos-section-subtitle">Estratègia diversificada de bankroll: 2 Segures (25€ · Cuota 2-3.5), 2 Semi-Arriscades (10€ · Cuota ~10.0) i 2 Arriscades (5€ · Cuota &ge;30.0).</p>
+          <p class="section-subtitle" id="combos-section-subtitle">Optimització per probabilitat conjunta: 2 Segures (quota 2–3), 2 Semi (quota 9–11) i 2 Risky (quota 29–31).</p>
         </div>
         <div class="stake-policy-badge" id="combos-policy-badge">
           <span>Inversió per jornada: <strong>25€</strong> Segura · <strong>10€</strong> Semi · <strong>5€</strong> Arriscada</span>
@@ -1098,7 +1086,7 @@
   </div>
 
   <script src="supabase_config.js"></script>
-  <script src="app.js?v=3.5.1"></script>
+  <script src="app.js?v=4.0.0"></script>
 
   <!-- Barra de Navegació Inferior per a Mòbil (Dock) -->
   <nav class="mobile-bottom-nav" aria-label="Navegació Ràpida per a Mòbil">

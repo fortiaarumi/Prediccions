@@ -670,8 +670,10 @@ def run_daily_autonomous_check(force: bool = False):
         comps_today = set(m.get("competition_id") for m in today_matches if m.get("competition_id"))
         print(f"   • S'han detectat {len(today_matches)} partits per al dia d'avui ({today_iso}) involucrant {len(comps_today)} lligues ({', '.join(comps_today)}).")
         min_m = min(len(today_matches), 2)
-        if not db.has_daily_combos(today_iso, min_expected=6, min_matches=min_m):
-            print(f"   [*] Generant les 6 combinades oficials del dia per a {today_iso} (Primer pipeline 08:23h o fallback 15:23h)...")
+        # Qualsevol suite parcial es congela: repetir una generació incompleta
+        # esborrava l'històric del dia i podia canviar seleccions ja publicades.
+        if not db.has_daily_combos(today_iso, min_expected=1, min_matches=min_m):
+            print(f"   [*] Cercant fins a 6 combinades per a {today_iso} (quotes Winamax disponibles)...")
             db.delete_daily_combos_for_date(today_iso)
             daily_suite = combo_engine.generate_daily_combos_suite(today_matches)
             for idx, sc in enumerate(daily_suite.get("safe", []), 1):
@@ -686,9 +688,12 @@ def run_daily_autonomous_check(force: bool = False):
                 if rc and rc.get("legs"):
                     db.save_daily_combo(today_iso, f"RISKY_{idx}", 5.0, rc)
                     all_new_combos.append({"competition_id": "DAILY", "jornada": 0, "profile": f"RISKY_{idx}", "odd": rc.get("combined_odd", 1.0)})
-            print(f"   [+] Combinades del dia generades i congelades oficials per a {today_iso}!")
+            generated_count = sum(len(daily_suite.get(cat, [])) for cat in ("safe", "semi", "risky"))
+            print(f"   [+] Suite diària congelada: {generated_count}/6 combinades per a {today_iso}.")
+            for category, reason in (daily_suite.get("unavailable_reasons") or {}).items():
+                print(f"       • {category}: {reason}")
         else:
-            print(f"   🔒 [JA GENERADES AVUI] Les 6 combinades del dia per a {today_iso} ja estaven congelades oficialment. Es preserven sense sobreescriure.")
+            print(f"   🔒 [JA GENERADES AVUI] Es preserven les combinades existents de {today_iso} sense sobreescriure-les.")
 
     # -----------------------------------------------------------------
     # FASE 5: EXPORTACIÓ PER A LA WEB I SECCIÓ DE NOVETATS (SEMPRE S'EXECUTA)

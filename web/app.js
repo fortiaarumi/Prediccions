@@ -41,43 +41,6 @@ try {
   if (lc) selectedLeagueCombos = lc;
 } catch (e) { }
 
-// Estat de la casa d'apostes seleccionada (WINAMAX vs BET365)
-let currentBookie = 'WINAMAX';
-try {
-  const savedBookie = localStorage.getItem('prediccions_bookie');
-  if (savedBookie === 'BET365' || savedBookie === 'WINAMAX') {
-    currentBookie = savedBookie;
-  }
-} catch (e) { }
-
-function setBookie(bookie) {
-  currentBookie = (bookie === 'BET365') ? 'BET365' : 'WINAMAX';
-  try {
-    localStorage.setItem('prediccions_bookie', currentBookie);
-  } catch (e) { }
-
-  const btnW = document.getElementById('btn-bookie-winamax');
-  const btnB = document.getElementById('btn-bookie-bet365');
-  if (btnW && btnB) {
-    if (currentBookie === 'BET365') {
-      btnW.classList.remove('active');
-      btnB.classList.add('active');
-    } else {
-      btnW.classList.add('active');
-      btnB.classList.remove('active');
-    }
-  }
-
-  // Re-renderitzar seccions afectades
-  if (appData) {
-    renderPredictions();
-    renderValueBets();
-    renderCombos();
-  }
-  showToast(`Casa d'apostes activa: ${currentBookie === 'BET365' ? '🟢 Bet365' : '🔴 Winamax'}`, 'info');
-}
-window.setBookie = setBookie;
-
 function getValidBet365Url(url) {
   if (!url || typeof url !== 'string' || url.includes('/D1002/')) {
     return 'https://www.bet365.es/#/AS/B1/';
@@ -140,30 +103,6 @@ function parseMatchDateToMs(dateStr) {
   return isNaN(parsed) ? 9999999999999 : parsed;
 }
 window.parseMatchDateToMs = parseMatchDateToMs;
-
-function copyBet365Slip(comboKey) {
-  const combo = window.combosRegistry[comboKey];
-  if (!combo) return;
-  const odd = combo.combined_odd_bet365 || combo.boosted_odd || combo.combined_odd || 1.0;
-  const url = getValidBet365Url(combo.bet365_url);
-  const legs = combo.legs || [];
-
-  let text = `🟢 BET365 · ${combo.profile}\n`;
-  text += `Cuota Total Bet365: @${Number(odd).toFixed(2)}\n`;
-  text += `Enllaç Directe Bet365: ${url}\n\n`;
-  text += `SELECCIONS DEL CUPÓ:\n`;
-  legs.forEach((leg, i) => {
-    const o = leg.bookie_odd_bet365 != null ? leg.bookie_odd_bet365.toFixed(2) : (leg.bookie_odd != null ? leg.bookie_odd.toFixed(2) : '-');
-    text += `${i + 1}. [${cleanMatchup(leg.matchup, leg)}] 👉 ${cleanSelectionName(leg.selection_name)}\n`;
-  });
-
-  navigator.clipboard.writeText(text).then(() => {
-    showToast("📋 Enllaç i cupó de Bet365 copiats al porta-retalls!", "success");
-  }).catch(() => {
-    showToast("No s'ha pogut copiar automàticament.", "warning");
-  });
-}
-window.copyBet365Slip = copyBet365Slip;
 
 // Memòria persistent resilient amb IndexedDB (resistent a neteja de memòria cau bàsica)
 const IDB_NAME = 'PrediccionsResilientDB';
@@ -253,13 +192,6 @@ function onLeagueChange(section, league) {
 }
 window.onLeagueChange = onLeagueChange;
 
-// Memòria cau local resilient per a combinades (evita que desapareguin durant canvis de jornada o càrrega)
-window._cachedCombos = {};
-try {
-  const sc = localStorage.getItem('prediccions_valid_combos');
-  if (sc) window._cachedCombos = JSON.parse(sc);
-} catch (e) { }
-
 window.setMatchesFilter = function (status) {
   currentMatchFilter = status;
   UserAuth.saveCurrentPreference('matchFilter', status);
@@ -320,19 +252,6 @@ function initEventListeners() {
       currentSearch = e.target.value.toLowerCase().trim();
       applyFilters();
     });
-  }
-
-  // Bookie Selector Toggle Sync
-  const btnBookieW = document.getElementById('btn-bookie-winamax');
-  const btnBookieB = document.getElementById('btn-bookie-bet365');
-  if (btnBookieW && btnBookieB) {
-    if (currentBookie === 'BET365') {
-      btnBookieW.classList.remove('active');
-      btnBookieB.classList.add('active');
-    } else {
-      btnBookieW.classList.add('active');
-      btnBookieB.classList.remove('active');
-    }
   }
 
   // Quick Assistant Modal Listeners
@@ -1308,59 +1227,16 @@ function switchTab(tabId) {
 
 async function loadData() {
   try {
-    const res = await fetch('./data/data.json');
+    const res = await fetch(`./data/data.json?ts=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) {
       throw new Error(`HTTP error ${res.status}`);
     }
     appData = await res.json();
 
-    // Sincronitzar combinades amb la memòria cau resilient
-    if (appData.combos) {
-      window._cachedCombos = window._cachedCombos || {};
-      for (const [k, v] of Object.entries(appData.combos)) {
-        if ((v.safe && v.safe.length > 0) || (v.semi && v.semi.length > 0) || (v.risky && v.risky.length > 0)) {
-          window._cachedCombos[k] = v;
-        } else if (window._cachedCombos[k]) {
-          appData.combos[k] = window._cachedCombos[k];
-        }
-      }
-      try {
-        localStorage.setItem('prediccions_valid_combos', JSON.stringify(window._cachedCombos));
-      } catch (e) { }
-    }
-
     renderAll();
   } catch (err) {
     console.error("Error carregant data.json:", err);
     document.getElementById('last-updated-badge').textContent = "Avís: Carregant dades...";
-  }
-}
-
-async function loadLiveSurebets() {
-  const g = (typeof window !== 'undefined') ? window : (typeof global !== 'undefined' ? global : {});
-  const liveUrl = g.SUREBETS_LIVE_URL || './data/surebets_live.json';
-  try {
-    const res = await fetch(liveUrl, { cache: 'no-cache' });
-    if (!res.ok) {
-      throw new Error(`HTTP error ${res.status}`);
-    }
-    const liveData = await res.json();
-    if (liveData && liveData.arbitrage && appData) {
-      appData.arbitrage = liveData.arbitrage;
-      if (liveData.cost_guard) {
-        appData.cost_guard = liveData.cost_guard;
-      }
-      g._surebetsLiveConnected = true;
-      if (typeof global !== 'undefined') global._surebetsLiveConnected = true;
-      renderArbitrage();
-    }
-  } catch (err) {
-    g._surebetsLiveConnected = false;
-    if (typeof global !== 'undefined') global._surebetsLiveConnected = false;
-    // Fallback transparent: manté les dades prèvies de data.json
-    if (appData && appData.arbitrage) {
-      renderArbitrage();
-    }
   }
 }
 
@@ -1678,8 +1554,7 @@ function renderPredictions() {
   }
 
   grid.innerHTML = allMatches.map(m => {
-    const isB365 = (currentBookie === 'BET365');
-    const oddsSource = isB365 ? (m.odds_1x2_bet365 || m.odds_1x2) : (m.odds_1x2_winamax || m.odds_1x2);
+    const oddsSource = m.odds_1x2_winamax || null;
     const o1 = oddsSource ? (oddsSource['1'] || '-') : '-';
     const ox = oddsSource ? (oddsSource['X'] || '-') : '-';
     const o2 = oddsSource ? (oddsSource['2'] || '-') : '-';
@@ -1900,14 +1775,14 @@ function renderPredictions() {
           <div class="prob-labels-row">
             ${(o1 === '-' || !o1) ? `
               <span class="missing-odds-inline-warn" onclick="openOddsModalForMatch('${m.competition_id || ''}', '${(m.home_team.name || '').replace(/'/g, "\\'")}', '${(m.away_team.name || '').replace(/'/g, "\\'")}')">
-                ⚠️ Quota ${isB365 ? 'Bet365' : 'Winamax'} no detectada ✏️
+                ⚠️ Quota Winamax no disponible ✏️
               </span>
             ` : `
               <span class="prob-1">1: ${p1}% (@${o1})</span>
               <span class="prob-x">X: ${px}% (@${ox})</span>
               <span class="prob-2">2: ${p2}% (@${o2})</span>
             `}
-            <span class="prob-bookie-tag ${isB365 ? 'bet365' : 'winamax'}">${isB365 ? '🟢 Bet365' : '🔴 Winamax'}</span>
+            <span class="prob-bookie-tag winamax">🔴 Winamax</span>
           </div>
           <div class="prob-bar">
             <div class="bar-segment-1" style="width: ${p1}%;"></div>
@@ -2013,14 +1888,17 @@ function renderValueBets() {
     selValLeague.value = selectedLeagueValue;
   }
 
-  const isB365 = (currentBookie === 'BET365');
-  let rawBets = (appData.value_bets || []).filter(b => !b.is_stale && b.status !== 'OBSOLETE');
+  let rawBets = (appData.value_bets || []).filter(b => {
+    const source = String(b.bookie || b.provenance || '').toUpperCase();
+    const hasWinamaxQuote = b.bookie_odd_winamax != null || (source.includes('WINAMAX') && b.bookie_odd != null);
+    return hasWinamaxQuote && !b.is_stale && b.status !== 'OBSOLETE';
+  });
 
-  // Mapejar i calcular exactament l'edge real per a la casa d'apostes activa
+  // Mapejar i calcular l'edge només amb la quota Winamax publicada.
   let bets = rawBets.map(b => {
-    const odd = isB365
-      ? (b.bookie_odd_bet365 != null ? b.bookie_odd_bet365 : null)
-      : (b.bookie_odd_winamax != null ? b.bookie_odd_winamax : b.bookie_odd);
+    const odd = b.bookie_odd_winamax != null
+      ? b.bookie_odd_winamax
+      : (String(b.bookie || b.provenance || '').toUpperCase().includes('WINAMAX') ? b.bookie_odd : null);
 
     const prob = (b.model_prob != null ? b.model_prob : 0) / 100.0;
 
@@ -2028,8 +1906,6 @@ function renderValueBets() {
     let calcEdge = 0.0;
     if (odd && odd > 1.0 && prob > 0) {
       calcEdge = +((prob * odd - 1.0) * 100.0).toFixed(1);
-    } else if (isB365) {
-      calcEdge = b.edge_pct_bet365 != null ? b.edge_pct_bet365 : (b.edge_pct || 0.0);
     } else {
       calcEdge = b.edge_pct_winamax != null ? b.edge_pct_winamax : (b.edge_pct || 0.0);
     }
@@ -2043,9 +1919,7 @@ function renderValueBets() {
       kellyStake = rawK > 0 ? +(Math.min(10.0, Math.max(0.5, rawK * 100 * 0.25))).toFixed(1) : 0.0;
     }
 
-    const bUrl = isB365
-      ? (b.bet365_url && !b.bet365_url.includes('/D1002/') ? b.bet365_url : 'https://www.bet365.es/#/AS/B1/')
-      : (b.winamax_url || 'https://www.winamax.es/apuestas-deportivas');
+    const bUrl = b.winamax_url || 'https://www.winamax.es/apuestas-deportivas';
 
     return {
       ...b,
@@ -2056,8 +1930,8 @@ function renderValueBets() {
     };
   });
 
-  // Filtre 1: Només apostes amb VALOR POSITIU (+EV > 0%) per a la casa seleccionada!
-  bets = bets.filter(b => b._activeEdge > 0.0);
+  // Filtre 1: Només apostes Winamax amb valor positiu (+EV > 0%).
+  bets = bets.filter(b => b._activeOdd > 1.0 && b._activeEdge > 0.0);
 
   // Filtre 2: Lliga
   if (selectedLeagueValue !== 'ALL') {
@@ -2076,8 +1950,7 @@ function renderValueBets() {
   bets.sort((a, b) => b._activeEdge - a._activeEdge);
 
   if (bets.length === 0) {
-    const bookieName = isB365 ? 'Bet365' : 'Winamax';
-    container.innerHTML = `<p style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">No hi ha apostes de valor (+EV) per a ${bookieName} amb el filtre seleccionat.</p>`;
+    container.innerHTML = `<p style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">No hi ha apostes de valor (+EV) amb quotes Winamax disponibles per al filtre seleccionat.</p>`;
     return;
   }
 
@@ -2088,9 +1961,9 @@ function renderValueBets() {
     const fairStr = b.fair_odd != null ? b.fair_odd.toFixed(2) : '-';
     const dateFormatted = formatBetMatchDate(b.date);
 
-    const bookieLabel = isB365 ? 'Cuota Bet365' : 'Cuota Winamax';
-    const actionLabel = isB365 ? 'Apostar a Bet365 ↗' : 'Apostar a Winamax España ↗';
-    const btnCls = isB365 ? 'btn-winamax combo-direct-link bet365-link' : 'btn-winamax';
+    const bookieLabel = 'Quota Winamax';
+    const actionLabel = 'Apostar a Winamax España ↗';
+    const btnCls = 'btn-winamax';
 
     return `
       <div class="value-card">
@@ -3653,7 +3526,7 @@ function renderCombos() {
   // Actualitzar dinàmicament el subtítol i el badge de la capçalera de combinades
   const subtitleEl = document.getElementById('combos-section-subtitle');
   if (subtitleEl) {
-    subtitleEl.innerHTML = `Estratègia diversificada de bankroll: 2 Segures (${safeFmt} · Cuota 2-3.5), 2 Semi-Arriscades (${semiFmt} · Cuota ~10.0) i 2 Arriscades (${riskyFmt} · Cuota &ge;30.0).`;
+    subtitleEl.innerHTML = `Optimització per probabilitat conjunta: 2 Segures (${safeFmt} · quota 2–3), 2 Semi (${semiFmt} · quota 9–11) i 2 Risky (${riskyFmt} · quota 29–31).`;
   }
   const badgeEl = document.getElementById('combos-policy-badge');
   if (badgeEl) {
@@ -3798,8 +3671,32 @@ function renderCombos() {
         ...(dayData.risky || []).map(c => ({ ...c, type: 'risky' }))
       ];
 
-      if (allCards.length === 0) return;
-      totalCombosFound += allCards.length;
+      totalCombosFound += Math.max(1, allCards.length);
+
+      const categoryCounts = {
+        SAFE: (dayData.safe || []).length,
+        SEMI: (dayData.semi || []).length,
+        RISKY: (dayData.risky || []).length
+      };
+      const categoryLabels = { SAFE: 'Segures', SEMI: 'Semi', RISKY: 'Risky' };
+      const unavailableReasons = dayData.unavailable_reasons || {};
+      const missingCategories = Object.keys(categoryCounts).filter(code => categoryCounts[code] < 2);
+      const unavailableHtml = missingCategories.length ? `
+        <div class="empty-jornada-state" role="status" style="margin: 0 0 16px; padding: 14px 16px; border: 1px solid rgba(245, 158, 11, .3); border-radius: var(--radius-md); background: rgba(245, 158, 11, .08);">
+          <strong>Suite parcial. Falta alguna combinada desada en una o més categories.</strong>
+          <ul style="margin: 8px 0 0; padding-left: 20px; color: var(--text-muted); font-size: 13px;">
+            ${missingCategories.map(code => {
+              const reason = unavailableReasons[code] || 'No hi ha prou dades de quotes guardades per determinar per què falta la resta.';
+              return `<li><strong>${categoryLabels[code]} (${categoryCounts[code]}/2):</strong> ${escapeHtml(reason)}</li>`;
+            }).join('')}
+          </ul>
+        </div>
+      ` : '';
+      const emptyCardsHtml = allCards.length ? '' : `
+        <div class="empty-jornada-state" style="grid-column: 1 / -1; text-align: center; padding: 24px 16px; color: var(--text-muted);">
+          No hi ha combinades guardades per a aquesta data. Es mostren els motius disponibles a sobre.
+        </div>
+      `;
 
       let noteHtml = '';
       if (leagueNote) {
@@ -3819,7 +3716,7 @@ function renderCombos() {
             <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px;">
               <div>
                 <h2 class="league-name-heading" style="font-size: 20px;">📅 Combinades del Dia · ${dateFormatted}</h2>
-                <span style="font-size: 13px; color: var(--accent-emerald); font-family: var(--font-mono);">2 Segures · 2 Semi · 2 Arriscades</span>
+                <span style="font-size: 13px; color: var(--accent-emerald); font-family: var(--font-mono);">${categoryCounts.SAFE}/2 Segures · ${categoryCounts.SEMI}/2 Semi · ${categoryCounts.RISKY}/2 Risky</span>
                 ${noteHtml}
               </div>
               <div style="font-size: 12px; color: var(--text-muted); background: rgba(255,255,255,0.04); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-glass);">
@@ -3828,7 +3725,9 @@ function renderCombos() {
             </div>
           </div>
 
+          ${unavailableHtml}
           <div class="combos-grid">
+            ${emptyCardsHtml}
             ${renderComboCardsHtml(allCards, 'DAILY', leagueTitle)}
           </div>
         </div>
@@ -3850,11 +3749,6 @@ function renderCombos() {
     let leagueCombos = null;
     if (targetJ === activeJ) {
       leagueCombos = cData;
-      if (cData.has_started !== false && (!leagueCombos || (!leagueCombos.safe?.length && !leagueCombos.semi?.length && !leagueCombos.risky?.length))) {
-        if (window._cachedCombos && window._cachedCombos[lKey]) {
-          leagueCombos = window._cachedCombos[lKey];
-        }
-      }
     } else if (cData.by_jornada && cData.by_jornada[String(targetJ)]) {
       leagueCombos = cData.by_jornada[String(targetJ)];
     }
@@ -3867,17 +3761,17 @@ function renderCombos() {
       ...(leagueCombos.risky || []).map(c => ({ ...c, type: 'risky' }))
     ];
 
-    if (cData.has_started !== false && allCards.length === 0 && targetJ === activeJ && window._cachedCombos && window._cachedCombos[lKey]) {
-      const cached = window._cachedCombos[lKey];
-      allCards = [
-        ...(cached.safe || []).map(c => ({ ...c, type: 'safe' })),
-        ...(cached.semi || []).map(c => ({ ...c, type: 'semi' })),
-        ...(cached.risky || []).map(c => ({ ...c, type: 'risky' }))
-      ];
-    }
-
-    if (allCards.length === 0) return;
-    totalCombosFound += allCards.length;
+    const leagueCounts = {
+      SAFE: (leagueCombos.safe || []).length,
+      SEMI: (leagueCombos.semi || []).length,
+      RISKY: (leagueCombos.risky || []).length
+    };
+    const missingLeagueCategories = Object.keys(leagueCounts).filter(code => leagueCounts[code] < 2);
+    const leagueReasons = leagueCombos.unavailable_reasons || {};
+    const deferredLeagueSuite = targetJ > activeJ || (targetJ === activeJ && cData.has_started === false);
+    if (allCards.length === 0 && deferredLeagueSuite) return;
+    totalCombosFound += Math.max(1, allCards.length);
+    const leagueComboTotal = allCards.length;
 
     let leagueTitle = lKey;
     if (lKey === 'LALIGA') leagueTitle = '🇪🇸 LaLiga EA Sports';
@@ -3891,11 +3785,20 @@ function renderCombos() {
     html += `
       <div class="combos-league-wrapper">
         <div class="league-block-header" style="background: transparent; padding: 0 0 16px 0;">
-          <h2 class="league-name-heading" style="font-size: 20px;">${leagueTitle} · Suite de 6 Combinades</h2>
-          <span style="font-size: 13px; color: var(--accent-emerald); font-family: var(--font-mono);">2 Segures · 2 Semi · 2 Arriscades</span>
+          <h2 class="league-name-heading" style="font-size: 20px;">${leagueTitle} · ${leagueComboTotal}/6 combinades</h2>
+          <span style="font-size: 13px; color: var(--accent-emerald); font-family: var(--font-mono);">${leagueCounts.SAFE}/2 Segures · ${leagueCounts.SEMI}/2 Semi · ${leagueCounts.RISKY}/2 Risky</span>
         </div>
 
+        ${missingLeagueCategories.length ? `
+          <div class="empty-jornada-state" role="status" style="margin: 0 0 16px; padding: 14px 16px; border: 1px solid rgba(245, 158, 11, .3); border-radius: var(--radius-md); background: rgba(245, 158, 11, .08);">
+            <strong>Suite parcial. Falta alguna combinada desada en una o més categories.</strong>
+            <ul style="margin: 8px 0 0; padding-left: 20px; color: var(--text-muted); font-size: 13px;">
+              ${missingLeagueCategories.map(code => `<li><strong>${code} (${leagueCounts[code]}/2):</strong> ${escapeHtml(leagueReasons[code] || 'No s’ha desat prou informació de quotes per determinar si hi havia combinades factibles.')}</li>`).join('')}
+            </ul>
+          </div>
+        ` : ''}
         <div class="combos-grid">
+          ${allCards.length ? '' : '<div class="empty-jornada-state" style="grid-column: 1 / -1; text-align: center; padding: 24px 16px; color: var(--text-muted);">No hi ha combinades guardades per a aquesta jornada.</div>'}
           ${renderComboCardsHtml(allCards, lKey, leagueTitle)}
         </div>
       </div>
@@ -3925,13 +3828,9 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
   return allCards.map((c, cardIdx) => {
     const comboKey = `${lKey}_${c.type}_${cardIdx}`;
     const effectiveStake = getComboEffectiveStake(c);
-    const isB365 = (currentBookie === 'BET365');
-
-    const baseOdd = isB365
-      ? (c.combined_odd_bet365 != null ? c.combined_odd_bet365 : null)
-      : (c.combined_odd_winamax || c.combined_odd || 1.0);
-    const boosterPct = isB365 ? 0 : (c.booster_pct || 0);
-    const boostedOdd = (!isB365 && boosterPct > 0) ? (c.boosted_odd || (baseOdd ? baseOdd * (1.0 + boosterPct / 100.0) : null)) : baseOdd;
+    const baseOdd = c.combined_odd_winamax || c.combined_odd || 1.0;
+    const boosterPct = c.booster_pct || 0;
+    const boostedOdd = boosterPct > 0 ? (c.boosted_odd || (baseOdd ? baseOdd * (1.0 + boosterPct / 100.0) : null)) : baseOdd;
     const effectivePayout = (effectiveStake && boostedOdd) ? effectiveStake * boostedOdd : 0;
 
     window.combosRegistry[comboKey] = {
@@ -3947,11 +3846,13 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
     const totalLegs = legs.length;
     const wonLegs = legs.filter(l => l.status === 'WON').length;
     const lostLegs = legs.filter(l => l.status === 'LOST').length;
+    const voidLegs = legs.filter(l => l.status === 'VOID').length;
     const pendingLegs = legs.filter(l => l.status === 'PENDING' || !l.status).length;
 
     let cardStatus = c.status || 'PENDING';
     if (lostLegs > 0) cardStatus = 'LOST';
-    else if (totalLegs > 0 && wonLegs === totalLegs) cardStatus = 'WON';
+    else if (totalLegs > 0 && voidLegs === totalLegs) cardStatus = 'VOID';
+    else if (totalLegs > 0 && wonLegs + voidLegs === totalLegs && wonLegs > 0) cardStatus = 'WON';
 
     let oddCls = 'odd-safe';
     if (c.type === 'semi') oddCls = 'odd-semi';
@@ -3962,11 +3863,16 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
       statusTag = '<span class="status-won-tag" style="font-size: 10px; padding: 2px 6px;">🏆 GUANYADA</span>';
     } else if (cardStatus === 'LOST') {
       statusTag = '<span class="status-lost-tag" style="font-size: 10px; padding: 2px 6px;">❌ FALLADA</span>';
+    } else if (cardStatus === 'VOID') {
+      statusTag = '<span class="status-pending-tag" style="font-size: 10px; padding: 2px 6px;">↩️ ANUL·LADA</span>';
     }
 
     let progressSummary = `${wonLegs}/${totalLegs} encertats`;
     if (pendingLegs > 0) {
       progressSummary += ` · ${pendingLegs} pendents`;
+    }
+    if (voidLegs > 0) {
+      progressSummary += ` · ${voidLegs} anul·lades`;
     }
     if (lostLegs > 0) {
       progressSummary += ` (${lostLegs} fallat${lostLegs > 1 ? 's' : ''})`;
@@ -3991,7 +3897,7 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
           </div>
           <div style="text-align: right;">
             <div class="combo-odd-pill ${oddCls}">${boostedOdd != null ? `@ ${boostedOdd.toFixed(2)}` : 'Pendent de quotes'}</div>
-            ${hasBooster ? `<div style="font-size: 10px; color: var(--text-muted); margin-top: 3px; font-family: var(--font-mono);">base @${baseOdd != null ? baseOdd.toFixed(2) : '-'}</div>` : `<div style="font-size: 10px; color: var(--text-muted); margin-top: 3px; font-family: var(--font-mono);">${isB365 ? '🟢 Bet365' : '🔴 Winamax'}</div>`}
+            ${hasBooster ? `<div style="font-size: 10px; color: var(--text-muted); margin-top: 3px; font-family: var(--font-mono);">base @${baseOdd != null ? baseOdd.toFixed(2) : '-'}</div>` : `<div style="font-size: 10px; color: var(--text-muted); margin-top: 3px; font-family: var(--font-mono);">🔴 Winamax</div>`}
           </div>
         </div>
 
@@ -4013,6 +3919,9 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
       } else if (l.status === 'LOST') {
         segCls = 'seg-lost';
         segTitle = `Partit ${lIdx + 1} (${mName}): Fallat (${l.actual_result || ''})`;
+      } else if (l.status === 'VOID') {
+        segCls = 'seg-suspended';
+        segTitle = `Partit ${lIdx + 1} (${mName}): Anul·lat (${l.actual_result || ''})`;
       } else if (isSuspended) {
         segCls = 'seg-suspended';
         segTitle = `Partit ${lIdx + 1} (${mName}): ⏸️ Suspès (${l.actual_result || ''})`;
@@ -4033,6 +3942,9 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
       } else if (l.status === 'LOST') {
         legBadge = `<span class="leg-pill pill-lost">❌ ${l.actual_result || 'Fallat'}</span>`;
         legItemCls = 'leg-lost';
+      } else if (l.status === 'VOID') {
+        legBadge = `<span class="leg-pill pill-suspended" style="background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4);">↩️ ${l.actual_result || 'Selecció anul·lada'}</span>`;
+        legItemCls = 'leg-suspended';
       } else if (isSusp) {
         legBadge = `<span class="leg-pill pill-suspended" style="background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4);">⏸️ ${l.actual_result || 'Partit suspès'}</span>`;
         legItemCls = 'leg-suspended';
@@ -4050,9 +3962,7 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
 
       const catTag = cat ? `<span class="leg-category-tag">${catIcon} ${cat}</span>` : '';
       const modelProb = l.model_prob != null ? l.model_prob.toFixed(1) : '-';
-      const legOdd = isB365
-        ? (l.bookie_odd_bet365 != null ? l.bookie_odd_bet365.toFixed(2) : '-')
-        : (l.bookie_odd_winamax != null ? l.bookie_odd_winamax.toFixed(2) : (l.bookie_odd != null ? l.bookie_odd.toFixed(2) : '-'));
+      const legOdd = l.bookie_odd_winamax != null ? l.bookie_odd_winamax.toFixed(2) : (l.bookie_odd != null ? l.bookie_odd.toFixed(2) : '-');
 
       return `
               <li class="combo-leg-item ${legItemCls}">
@@ -4065,7 +3975,7 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
                   <div style="margin-top: 4px;">${legBadge}</div>
                 </div>
                 <div class="leg-odds-box">
-                  <div class="leg-odd" title="${isB365 ? 'Cuota Bet365' : 'Cuota Winamax'}">@${legOdd}</div>
+                  <div class="leg-odd" title="Quota Winamax">@${legOdd}</div>
                   <div class="leg-prob-pill" title="Probabilitat del model per a aquesta selecció">
                     ${modelProb}%
                   </div>
@@ -4080,48 +3990,25 @@ function renderComboCardsHtml(allCards, lKey, leagueTitle) {
             Inversió: <strong>${effectiveStake.toFixed(2)} €</strong>
           </div>
           <div style="font-family: var(--font-mono); font-size: 11.5px; color: ${cardStatus === 'LOST' ? 'var(--accent-rose)' : 'var(--accent-emerald)'};">
-            ${cardStatus === 'LOST' ? '❌ Fallada' : (cardStatus === 'WON' ? '🏆 Encertada!' : `⏳ En joc (${wonLegs}/${totalLegs})`)}
+            ${cardStatus === 'LOST' ? '❌ Fallada' : (cardStatus === 'VOID' ? '↩️ Anul·lada' : (cardStatus === 'WON' ? '🏆 Encertada!' : `⏳ En joc (${wonLegs}/${totalLegs})`))}
           </div>
           <div class="payout-info">
-            ${cardStatus === 'LOST' ? `<span style="color: var(--text-muted); text-decoration: line-through;">+${effectivePayout.toFixed(2)} €</span>` : `Retorn: +${effectivePayout.toFixed(2)} €`}
+            ${cardStatus === 'LOST' ? `<span style="color: var(--text-muted); text-decoration: line-through;">+${effectivePayout.toFixed(2)} €</span>` : (cardStatus === 'VOID' ? `Retorn: ${effectiveStake.toFixed(2)} €` : `Retorn: +${effectivePayout.toFixed(2)} €`)}
           </div>
         </div>
 
         <div class="combo-actions-wrapper">
-          ${isB365 ? `
-            <div class="combo-btn-row">
-              <button type="button" class="btn-track-combo" onclick="trackComboBet('${comboKey}')" title="Afegir aquesta combinada al teu compte">
-                ➕ Apostar al meu compte
-              </button>
-              <button type="button" class="btn-copy-b365" onclick="copyBet365Slip('${comboKey}')" title="Copiar seleccions i enllaç de la combinada Bet365">
-                📋 Copiar Link Bet365
-              </button>
-            </div>
-            <div style="display: flex; gap: 8px; align-items: center; width: 100%;">
-              <a href="${getValidBet365Url(c.bet365_url)}" target="_blank" rel="noopener noreferrer" class="combo-direct-link bet365-link" style="flex: 1;">
-                🟢 Apostar a Bet365 ↗
-              </a>
-              <button type="button" class="btn-assistant" onclick="openQuickAssistant('${comboKey}')" title="Obre assistent interactiu pas a pas" style="padding: 10px 14px;">
-                📲 Assistent
-              </button>
-            </div>
-            <div class="bet365-direct-url-box">
-              <span class="bet365-url-lbl">🔗 Link Bet:</span>
-              <a href="${getValidBet365Url(c.bet365_url)}" target="_blank" rel="noopener noreferrer" class="bet365-url-text">${getValidBet365Url(c.bet365_url)}</a>
-            </div>
-          ` : `
-            <div class="combo-btn-row">
-              <button type="button" class="btn-track-combo" onclick="trackComboBet('${comboKey}')" title="Afegir aquesta combinada al teu compte">
-                ➕ Apostar al meu compte
-              </button>
-              <button type="button" class="btn-assistant" onclick="openQuickAssistant('${comboKey}')" title="Obre assistent interactiu pas a pas (Mòbil i PC)">
-                📲 Assistent Ràpid
-              </button>
-            </div>
-            <a href="${c.winamax_url || 'https://www.winamax.es'}" target="_blank" rel="noopener noreferrer" class="combo-direct-link">
-              Obrir a Winamax ↗
-            </a>
-          `}
+          <div class="combo-btn-row">
+            <button type="button" class="btn-track-combo" onclick="trackComboBet('${comboKey}')" title="Afegir aquesta combinada al teu compte">
+              ➕ Apostar al meu compte
+            </button>
+            <button type="button" class="btn-assistant" onclick="openQuickAssistant('${comboKey}')" title="Obre assistent interactiu pas a pas (Mòbil i PC)">
+              📲 Assistent Ràpid
+            </button>
+          </div>
+          <a href="${c.winamax_url || 'https://www.winamax.es'}" target="_blank" rel="noopener noreferrer" class="combo-direct-link">
+            Obrir a Winamax ↗
+          </a>
         </div>
       </div>
     `;
@@ -6159,14 +6046,9 @@ function openQuickAssistant(comboKey) {
       else if (cat === 'Doble Oportunitat') catIcon = '🛡️';
       else if (cat === '1X2') catIcon = '🎯';
 
-      const isB365 = (currentBookie === 'BET365');
-      const legOdd = isB365
-        ? (leg.bookie_odd_bet365 != null ? leg.bookie_odd_bet365.toFixed(2) : '-')
-        : (leg.bookie_odd_winamax != null ? leg.bookie_odd_winamax.toFixed(2) : (leg.bookie_odd != null ? leg.bookie_odd.toFixed(2) : '-'));
+      const legOdd = leg.bookie_odd_winamax != null ? leg.bookie_odd_winamax.toFixed(2) : (leg.bookie_odd != null ? leg.bookie_odd.toFixed(2) : '-');
       const modelProb = leg.model_prob != null ? leg.model_prob.toFixed(1) : '-';
-      const legUrl = isB365
-        ? getValidBet365Url(leg.url_bet365 || combo.bet365_url)
-        : (leg.url || combo.winamax_url || 'https://www.winamax.es');
+      const legUrl = leg.url_winamax || leg.url || combo.winamax_url || 'https://www.winamax.es';
 
       return `
         <div class="qa-leg-card" id="qa-leg-card-${idx}">
@@ -6183,7 +6065,7 @@ function openQuickAssistant(comboKey) {
           </div>
 
           <div class="qa-selection-instruction">
-            <div class="qa-instruction-label">${isB365 ? '👉 Casella exacta a marcar a Bet365:' : '👉 Casella exacta a marcar a Winamax:'}</div>
+            <div class="qa-instruction-label">👉 Casella exacta a marcar a Winamax:</div>
             <div class="qa-instruction-value">
               <strong>${leg.selection_name}</strong>
             </div>
@@ -6255,14 +6137,11 @@ function copyModalComboSummary() {
   const combo = window.combosRegistry[activeModalComboKey];
   if (!combo) return;
 
-  const isB365 = (currentBookie === 'BET365');
-  const boosterPct = isB365 ? 0 : (combo.booster_pct || 0);
-  const odd = isB365
-    ? (combo.combined_odd_bet365 || combo.combined_odd || 1.0)
-    : (combo.boosted_odd || combo.combined_odd || 1.0);
+  const boosterPct = combo.booster_pct || 0;
+  const odd = combo.boosted_odd || combo.combined_odd_winamax || combo.combined_odd || 1.0;
   const probConjunta = combo.combined_prob_pct != null ? combo.combined_prob_pct.toFixed(1) : '-';
-  const bookieName = isB365 ? 'BET365' : 'WINAMAX';
-  const directLink = isB365 ? getValidBet365Url(combo.bet365_url) : (combo.winamax_url || 'https://www.winamax.es');
+  const bookieName = 'WINAMAX';
+  const directLink = combo.winamax_url || 'https://www.winamax.es';
 
   let text = `⚽ PREDICCIONS FUTBOL · ${bookieName} · ${combo.profile}\n`;
   text += `Lliga: ${combo.leagueTitle || ''}\n`;
@@ -6273,11 +6152,9 @@ function copyModalComboSummary() {
   text += `SELECCIONS DEL CUPÓ:\n`;
 
   (combo.legs || []).forEach((leg, i) => {
-    const lOdd = isB365
-      ? (leg.bookie_odd_bet365 != null ? leg.bookie_odd_bet365.toFixed(2) : '-')
-      : (leg.bookie_odd_winamax != null ? leg.bookie_odd_winamax.toFixed(2) : (leg.bookie_odd != null ? leg.bookie_odd.toFixed(2) : '-'));
+    const lOdd = leg.bookie_odd_winamax != null ? leg.bookie_odd_winamax.toFixed(2) : (leg.bookie_odd != null ? leg.bookie_odd.toFixed(2) : '-');
     text += `${i + 1}. [${leg.matchup}] 👉 ${leg.selection_name} (@${lOdd}) [Model: ${leg.model_prob}%]\n`;
-    const lUrl = isB365 ? (leg.url_bet365 || directLink) : (leg.url || directLink);
+    const lUrl = leg.url_winamax || leg.url || directLink;
     if (lUrl) {
       text += `   Enllaç: ${lUrl}\n`;
     }
@@ -6372,8 +6249,6 @@ window.openWinamaxAutofill = openWinamaxAutofill;
 window.launchTestComboAutofill = launchTestComboAutofill;
 window.onJornadaChange = typeof onJornadaChange !== 'undefined' ? onJornadaChange : (window.onJornadaChange || null);
 window.UserAuth = UserAuth;
-window.setBookie = setBookie;
-window.copyBet365Slip = copyBet365Slip;
 window.openOddsModal = openOddsModal;
 window.openOddsModalForMatch = openOddsModalForMatch;
 window.closeOddsModal = closeOddsModal;
@@ -6406,12 +6281,6 @@ function applyLocalOddsOverrides() {
             m.odds_1x2_winamax = { ...m.odds_1x2_winamax, ...ov.winamax };
             m.odds_1x2 = { ...m.odds_1x2, ...ov.winamax };
             m.has_winamax_odds = true;
-          }
-          if (ov.bet365 && ov.bet365['1']) {
-            m.odds_1x2_bet365 = { ...m.odds_1x2_bet365, ...ov.bet365 };
-            m.has_bet365_odds = true;
-          }
-          if (m.has_winamax_odds && m.has_bet365_odds) {
             m.missing_odds = false;
             m.missing_bookmakers = [];
           }
@@ -6437,9 +6306,8 @@ function getActiveOddsAlerts() {
     // 1. Si el partit ja té quotes introduïdes manualment
     const ov = overrides[a.id];
     if (ov) {
-      const hasW = !a.missing_winamax || (ov.winamax && ov.winamax['1']);
-      const hasB = !a.missing_bet365 || (ov.bet365 && ov.bet365['1']);
-      if (hasW && hasB) return false;
+      const hasWinamax = !a.missing_winamax || (ov.winamax && ov.winamax['1']);
+      if (hasWinamax) return false;
     }
 
     // 2. Comprovar si el partit ja està finalitzat a appData
@@ -6459,7 +6327,7 @@ function getActiveOddsAlerts() {
         if (mMatch.status === 'FINISHED' || mMatch.home_goals !== null || mMatch.final_score) {
           return false;
         }
-        if (mMatch.has_winamax_odds && mMatch.has_bet365_odds) {
+        if (mMatch.has_winamax_odds) {
           return false;
         }
       }
@@ -6496,7 +6364,7 @@ function checkOddsAlerts() {
   if (activeAlerts && activeAlerts.length > 0) {
     banner.style.display = 'block';
     if (msgEl) {
-      msgEl.innerHTML = `S'han detectat <strong>${activeAlerts.length} partits</strong> sense quotes oficials a Winamax o Bet365. El model no inventa dades falses. Introdueix-les manualment:`;
+      msgEl.innerHTML = `S'han detectat <strong>${activeAlerts.length} partits</strong> sense quotes disponibles a Winamax. El model no inventa quotes. Revisa-les manualment:`;
     }
   } else {
     banner.style.display = 'none';
@@ -6519,14 +6387,13 @@ function openOddsModal() {
       <div style="text-align: center; padding: 30px; color: var(--accent-emerald);">
         <span style="font-size: 32px;">✅</span>
         <h4 style="margin: 10px 0 5px 0;">Tots els partits tenen quotes oficials!</h4>
-        <p style="color: var(--text-muted); font-size: 13px;">No hi ha cap partit actiu pendent de quotes a Winamax ni a Bet365.</p>
+        <p style="color: var(--text-muted); font-size: 13px;">No hi ha cap partit actiu pendent de quotes a Winamax.</p>
       </div>
     `;
   } else {
     listEl.innerHTML = alerts.map(a => {
       const ov = overrides[a.id] || {};
       const wOv = ov.winamax || {};
-      const bOv = ov.bet365 || {};
 
       return `
         <div class="odds-edit-card" data-alert-id="${a.id}">
@@ -6540,7 +6407,6 @@ function openOddsModal() {
             </div>
             <div style="display: flex; gap: 6px;">
               ${a.missing_winamax ? `<span class="missing-badge missing-badge-winamax">Falta Winamax</span>` : ''}
-              ${a.missing_bet365 ? `<span class="missing-badge missing-badge-bet365">Falta Bet365</span>` : ''}
             </div>
           </div>
 
@@ -6564,24 +6430,6 @@ function openOddsModal() {
               </div>
             </div>
 
-            <!-- Bet365 Inputs -->
-            <div class="odds-bookie-column">
-              <span class="odds-bookie-label">🟢 Bet365 (1 - X - 2):</span>
-              <div class="odds-inputs-row">
-                <div class="odds-input-group">
-                  <label>1</label>
-                  <input type="number" step="0.01" min="1.01" class="odds-input-field input-b1" placeholder="ex: 2.20" value="${bOv['1'] || ''}">
-                </div>
-                <div class="odds-input-group">
-                  <label>X</label>
-                  <input type="number" step="0.01" min="1.01" class="odds-input-field input-bx" placeholder="ex: 3.35" value="${bOv['X'] || ''}">
-                </div>
-                <div class="odds-input-group">
-                  <label>2</label>
-                  <input type="number" step="0.01" min="1.01" class="odds-input-field input-b2" placeholder="ex: 3.45" value="${bOv['2'] || ''}">
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       `;
@@ -6613,18 +6461,9 @@ function saveManualOdds() {
     const w1 = parseFloat(card.querySelector('.input-w1')?.value || 0);
     const wx = parseFloat(card.querySelector('.input-wx')?.value || 0);
     const w2 = parseFloat(card.querySelector('.input-w2')?.value || 0);
-    const b1 = parseFloat(card.querySelector('.input-b1')?.value || 0);
-    const bx = parseFloat(card.querySelector('.input-bx')?.value || 0);
-    const b2 = parseFloat(card.querySelector('.input-b2')?.value || 0);
-
-    if ((w1 && wx && w2) || (b1 && bx && b2)) {
+    if (w1 && wx && w2) {
       overrides[aid] = overrides[aid] || {};
-      if (w1 && wx && w2) {
-        overrides[aid].winamax = { '1': w1, 'X': wx, '2': w2 };
-      }
-      if (b1 && bx && b2) {
-        overrides[aid].bet365 = { '1': b1, 'X': bx, '2': b2 };
-      }
+      overrides[aid].winamax = { '1': w1, 'X': wx, '2': w2 };
       savedCount++;
     }
   });
@@ -6964,16 +6803,14 @@ function renderMarketsTab(dt) {
             <th>Mercat & Selecció</th>
             <th>Prob. Model</th>
             <th>Quota Justa</th>
-            <th>Winamax</th>
-            <th>Bet365</th>
-            <th>Millor EV</th>
+            <th>Quota Winamax</th>
+            <th>EV Winamax</th>
           </tr>
         </thead>
         <tbody>
           ${markets.map(m => {
     const evColor = (m.best_ev && m.best_ev > 0) ? 'color: var(--accent-emerald); font-weight: 700;' : 'color: var(--text-muted);';
     const fBadgeW = m.freshness_winamax === 'FRESH' ? 'fresh' : (m.freshness_winamax === 'STALE' ? 'stale' : 'unknown');
-    const fBadgeB = m.freshness_bet365 === 'FRESH' ? 'fresh' : (m.freshness_bet365 === 'STALE' ? 'stale' : 'unknown');
 
     return `
               <tr>
@@ -6989,15 +6826,8 @@ function renderMarketsTab(dt) {
                     <span class="freshness-badge ${fBadgeW}">${m.freshness_winamax}</span>
                   ` : '<span style="color: var(--text-muted); font-size: 11px;">N/D</span>'}
                 </td>
-                <td>
-                  ${m.odd_bet365 ? `
-                    <span style="font-family: var(--font-mono); font-weight: 700;">@${m.odd_bet365}</span>
-                    <span class="freshness-badge ${fBadgeB}">${m.freshness_bet365}</span>
-                  ` : '<span style="color: var(--text-muted); font-size: 11px;">N/D</span>'}
-                </td>
                 <td style="${evColor}; font-family: var(--font-mono);">
                   ${m.best_ev != null ? `${m.best_ev >= 0 ? '+' : ''}${m.best_ev}%` : '-'}
-                  ${m.best_bookie ? `<span style="font-size: 10px; color: var(--text-muted);"> (${m.best_bookie})</span>` : ''}
                 </td>
               </tr>
             `;
@@ -7076,9 +6906,7 @@ function renderLinesTab(dt) {
           ${isPushLine ? `<div class="line-stat-line"><span class="lbl">Prob. Devolució (Push):</span><span class="val" style="color: #f59e0b; font-weight: 700;">${selectedLine.prob_push}%</span></div>` : ''}
           <div class="line-stat-line"><span class="lbl">Quota Justa (amb Push):</span><span class="val">@${selectedLine.fair_odd_over || '-'}</span></div>
           <div class="line-stat-line"><span class="lbl">Quota Winamax:</span><span class="val">${selectedLine.winamax_over ? `@${selectedLine.winamax_over}` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
-          <div class="line-stat-line"><span class="lbl">Quota Bet365:</span><span class="val">${selectedLine.bet365_over ? `@${selectedLine.bet365_over}` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
           <div class="line-stat-line"><span class="lbl">Valor Winamax:</span><span class="val" style="${selectedLine.ev_winamax_over && selectedLine.ev_winamax_over > 0 ? 'color: var(--accent-emerald); font-weight: 700;' : ''}">${selectedLine.ev_winamax_over != null ? `${selectedLine.ev_winamax_over >= 0 ? '+' : ''}${selectedLine.ev_winamax_over}%` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
-          <div class="line-stat-line"><span class="lbl">Valor Bet365:</span><span class="val" style="${selectedLine.ev_bet365_over && selectedLine.ev_bet365_over > 0 ? 'color: var(--accent-emerald); font-weight: 700;' : ''}">${selectedLine.ev_bet365_over != null ? `${selectedLine.ev_bet365_over >= 0 ? '+' : ''}${selectedLine.ev_bet365_over}%` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
         </div>
 
         <!-- Targeta UNDER -->
@@ -7088,9 +6916,7 @@ function renderLinesTab(dt) {
           ${isPushLine ? `<div class="line-stat-line"><span class="lbl">Prob. Devolució (Push):</span><span class="val" style="color: #f59e0b; font-weight: 700;">${selectedLine.prob_push}%</span></div>` : ''}
           <div class="line-stat-line"><span class="lbl">Quota Justa (amb Push):</span><span class="val">@${selectedLine.fair_odd_under || '-'}</span></div>
           <div class="line-stat-line"><span class="lbl">Quota Winamax:</span><span class="val">${selectedLine.winamax_under ? `@${selectedLine.winamax_under}` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
-          <div class="line-stat-line"><span class="lbl">Quota Bet365:</span><span class="val">${selectedLine.bet365_under ? `@${selectedLine.bet365_under}` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
           <div class="line-stat-line"><span class="lbl">Valor Winamax:</span><span class="val" style="${selectedLine.ev_winamax_under && selectedLine.ev_winamax_under > 0 ? 'color: var(--accent-emerald); font-weight: 700;' : ''}">${selectedLine.ev_winamax_under != null ? `${selectedLine.ev_winamax_under >= 0 ? '+' : ''}${selectedLine.ev_winamax_under}%` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
-          <div class="line-stat-line"><span class="lbl">Valor Bet365:</span><span class="val" style="${selectedLine.ev_bet365_under && selectedLine.ev_bet365_under > 0 ? 'color: var(--accent-emerald); font-weight: 700;' : ''}">${selectedLine.ev_bet365_under != null ? `${selectedLine.ev_bet365_under >= 0 ? '+' : ''}${selectedLine.ev_bet365_under}%` : '<span style="color: var(--text-muted);">No disponible</span>'}</span></div>
         </div>
       </div>
     </div>
@@ -7228,8 +7054,7 @@ if (typeof module !== 'undefined' && module.exports) {
     escapeHtml,
     renderPipelineStatus,
     getAppData: () => appData,
-    setAppData: (d) => { appData = d; },
-    loadLiveSurebets
+    setAppData: (d) => { appData = d; }
   };
 }
 
