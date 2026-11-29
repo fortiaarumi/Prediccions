@@ -64,11 +64,18 @@ function describeSelection(leg, event = leg) {
   const [type, ...spec] = key.split('|')[0].split(':');
   const side = code === 'HOME' ? home : code === 'AWAY' ? away : null;
   const units = {asian_goals:'gols',asian_corners:'córners',european_goals:'gols',goals:'gols',points:'punts',games:'jocs',sets:'sets',corners:'córners',cards:'targetes',shots:'xuts',shots_on_target:'xuts a porta'};
-  const unit = units[spec.find(v => units[v])] || '';
+  const metricBase = value => value.replace(/_(regulation|paf|winamax)$/, '');
+  const marketVariant = spec.find(value => units[metricBase(value).replace(/_(home|away)$/, '')]) || '';
+  const metric = metricBase(marketVariant);
+  const unit = units[metric.replace(/_(home|away)$/, '')] || '';
+  const team = metric.endsWith('_home') ? (home || 'equip local')
+    : metric.endsWith('_away') ? (away || 'equip visitant') : null;
   const number = value => Number(value).toLocaleString('ca-ES',{maximumFractionDigits:3});
   const line = spec.find(v => /^[+-]?\d+(?:\.\d+)?$/.test(v));
-  const periods = {'1h':'1a part','2h':'2a part','p1':'1r període','set_1':'1r set','incl_ot':'pròrroga inclosa'};
-  const suffix = spec.filter(k => periods[k]).map(k => ' · ' + periods[k]).join('');
+  const periods = {'1h':'1a part','2h':'2a part','p1':'1r període','set_1':'1r set','set_2':'2n set','set_3':'3r set',
+    'set_4':'4t set','set_5':'5è set','incl_ot':'pròrroga inclosa','regulation':'temps reglamentari'};
+  const suffix = spec.map(value => periods[value.endsWith('_regulation') ? 'regulation' : value])
+    .filter(Boolean).map(label => ' · ' + label).join('');
   const labels = {DRAW:'Empat', HOME_OR_DRAW:home && home+' o empat', DRAW_OR_AWAY:away && away+' o empat',
     HOME_OR_AWAY:home && away && (home+' o '+away),ODD:'Total senar',EVEN:'Total parell'};
   let result = labels[code];
@@ -78,7 +85,10 @@ function describeSelection(leg, event = leg) {
     result = (side || 'Participant pendent') + ' ' + (value == null ? '· línia sense confirmar' :
       (value > 0 ? '+' : '') + number(value).replace('-', '−') + (unit ? ' '+unit : ''))+' · '+variant;
   } else if (side) result = spec.includes('dnb') ? side+' — Aposta anul·lada en cas d’empat' : 'Victòria de '+side;
-  else if (code === 'OVER' || code === 'UNDER') result = (code === 'OVER' ? 'Més de ' : 'Menys de ')+(line == null ? 'línia pendent' : number(line))+(unit ? ' '+unit : '')+(key.includes('|') ? ' · '+key.split('|')[1] : '');
+  else if (code === 'OVER' || code === 'UNDER') {
+    result = (code === 'OVER' ? 'Més de ' : 'Menys de ') + (line == null ? 'línia pendent' : number(line))
+      + (unit ? ' ' + unit : '') + (team ? ' de ' + team : '') + (key.includes('|') ? ' · ' + key.split('|')[1] : '');
+  }
   else if (type === 'BTTS' && ['YES','NO'].includes(code)) result = 'Ambdós equips marquen · '+({YES:'Sí',NO:'No'}[code]);
   if (!result) result = raw.replace(/^[12] - Victòria (?:Local|Visitant) \((.+)\)$/i, 'Victòria de $1')
     .replace(/Ambdós Equips Marquen \(BTTS (Sí|No)\)/i,'Ambdós equips marquen · $1')
@@ -2832,7 +2842,10 @@ function renderPipelineStatus() {
 }
 window.renderPipelineStatus = renderPipelineStatus;
 
+let arbitrageExpiryTimer = null;
+
 function renderArbitrage() {
+  clearTimeout(arbitrageExpiryTimer);
   const containerSurebets = document.getElementById('surebets-container');
   const containerStale = document.getElementById('stale-arbs-container');
   const staleHeader = document.getElementById('stale-arbs-header');
@@ -3089,7 +3102,9 @@ function renderArbitrage() {
   // Avaluació dinàmica de frescor i classificació en 4 nivells de la política de 30 minuts
   function computeDynamicFreshness(arb) {
     const legs = arb.legs || [];
-    if (!legs.length) return { tier: 'EXCLUDED', ageMax: 99999, skew: 0, legAges: [] };
+    if (!legs.length || !isPublishedSurebetCurrent(arb, nowMs)) {
+      return { tier: 'EXCLUDED', ageMax: 99999, skew: 0, legAges: [] };
+    }
     let minTs = Infinity;
     let maxTs = -Infinity;
     let hasMissing = false;
@@ -3250,7 +3265,7 @@ function renderArbitrage() {
       <div class="arb-hero-card">
         <span class="arb-hero-icon">⚡</span>
         <div class="arb-hero-val">${verifiedFreshSurebets.length}</div>
-        <div class="arb-hero-lbl">Verificades Recentment (≤60s)</div>
+        <div class="arb-hero-lbl">Captures recents (≤60 s)</div>
       </div>
       <div class="arb-hero-card glow-green">
         <span class="arb-hero-icon">📈</span>
@@ -3421,6 +3436,13 @@ function renderArbitrage() {
       containerNear.innerHTML = nearArbs.map((arb, i) => renderCard(arb, i, 'near')).join('');
     }
   }
+  const expiries = Object.values(window.arbitrageRegistry)
+    .map(arb => Date.parse(arb.expires_at || ''))
+    .filter(expiry => Number.isFinite(expiry));
+  if (expiries.length) {
+    arbitrageExpiryTimer = setTimeout(renderArbitrage, Math.max(0, Math.min(...expiries) - Date.now()));
+  }
+
   document.querySelectorAll('[data-arb-key] .sim-controls').forEach(area => {
     updateSim(area);
     const arb = window.arbitrageRegistry[area.closest('[data-arb-key]').dataset.arbKey];
@@ -3432,6 +3454,22 @@ function renderArbitrage() {
 }
 window.renderArbitrage = renderArbitrage;
 
+function isPublishedSurebetCurrent(arb, nowMs) {
+  if (arb.is_synthetic || arb.is_stale) return false;
+  if (arb.verification_status && arb.verification_status !== 'confirmed') return false;
+  const expiry = Date.parse(arb.expires_at || '');
+  if (arb.expires_at && !(expiry > nowMs)) return false;
+  if (arb.source_pipeline !== 'WINDOWS_AGENT') return true;
+  const legs = arb.legs || [];
+  if (legs.length < 2 || !Number.isFinite(expiry)) return false;
+  if (arb.profit_pct > 0 && !legs.every(leg => leg.verification_status === 'confirmed')) return false;
+  const captures = legs.map(leg => Date.parse(leg.captured_at || ''));
+  if (!captures.every(Number.isFinite)) return false;
+  const live = (arb.phase || '').toLowerCase() === 'live';
+  return nowMs - Math.min(...captures) < (live ? 15000 : 480000)
+    && Math.max(...captures) - Math.min(...captures) <= (live ? 8000 : 300000);
+}
+
 function mapSupabaseSurebetRow(row) {
   const legs = Array.isArray(row.bookmakers) ? row.bookmakers : [];
   return {
@@ -3442,6 +3480,10 @@ function mapSupabaseSurebetRow(row) {
     sport: row.sport || null,
     competition: row.competition || '',
     phase: row.phase || null,
+    source_pipeline: row.source_pipeline || null,
+    verification_status: row.verification_status || null,
+    expires_at: row.expires_at || null,
+    is_stale: row.is_stale === true,
     date: row.start_time_utc || null,
     profit_pct: Number(row.net_roi_pct || 0),
     margin_pct: Number(row.gross_margin_pct || 100),
@@ -3461,7 +3503,8 @@ function mapSupabaseSurebetRow(row) {
       is_boosted: Boolean(l.is_boosted),
       boost_label: l.boost_label || null,
       settlement_rule: l.settlement_rule || null,
-      captured_at: l.captured_at || row.detected_at
+      verification_status: l.verification_status || null,
+      captured_at: l.captured_at || (row.source_pipeline !== 'WINDOWS_AGENT' ? row.detected_at : null)
     })),
     is_synthetic: Boolean(row.is_synthetic)
   };
