@@ -1733,117 +1733,18 @@ def test_e2e_group_e14_unlock_reason_with_special_characters_no_injection(tmp_pa
 # =============================================================================
 
 def test_e2e_group_h1_workflow_schedule_mode_classification():
-    """
-    H1. Verificació de la matriu de crons diferenciats, concurrència i protecció d'injecció:
-    - Comprova que .github/workflows/oci_cost_guard.yml conté exactament les 3 expressions cron requerides.
-    - Comprova que les 3 expressions són mútuament excloents i no hi ha superposició.
-    - Comprova la lògica de determinació de mode a partir de github.event.schedule.
-    - Comprova que workflow_dispatch manté la capacitat de triar mode manualment.
-    - Comprova que la concurrència conté 'group: oci-cost-guard', 'cancel-in-progress: false' i 'queue: max'.
-    - Comprova que tots els valors dinàmics es passen via env: i cap ${{ ... }} no està directament en run:.
-    """
-    wf_path = Path(".github/workflows/oci_cost_guard.yml")
-    assert wf_path.exists(), "El workflow oci_cost_guard.yml ha d'existir"
+    """Només el pipeline predictiu queda programat a GitHub Actions."""
+    workflows = Path(".github/workflows")
+    assert not (workflows / "oci_cost_guard.yml").exists()
+    assert not (workflows / "surebet_monitor.yml").exists()
 
-    content = wf_path.read_text(encoding="utf-8")
-
-    # 1. Expressions cron requerides
-    cron_fast = "15,30,45 * * * *"
-    cron_hourly = "0 0-2,4-23 * * *"
-    cron_daily = "0 3 * * *"
-
-    assert f"- cron: '{cron_fast}'" in content or f'- cron: "{cron_fast}"' in content
-    assert f"- cron: '{cron_hourly}'" in content or f'- cron: "{cron_hourly}"' in content
-    assert f"- cron: '{cron_daily}'" in content or f'- cron: "{cron_daily}"' in content
-
-    # 2. Concurrència estricta: un sol grup, cancel-in-progress: false i queue: max
-    assert "group: oci-cost-guard" in content
-    assert "cancel-in-progress: false" in content
-    assert "queue: max" in content
-
-    # 3. Protecció contra injecció de shell: cap ${{ ... }} dins dels blocs run:
-    # Cerquem línies que continguin 'run: |' i les seves línies indentades següents
-    lines = content.splitlines()
-    in_run_block = False
-    run_indent = 0
-    for line_idx, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("run:"):
-            in_run_block = True
-            run_indent = len(line) - len(line.lstrip())
-            continue
-        if in_run_block:
-            current_indent = len(line) - len(line.lstrip())
-            if stripped == "" or current_indent > run_indent:
-                # Dins del bloc run: no hi pot haver cap interpolació ${{ github.
-                assert "${{" not in line, f"Interpolació insegura detectada a la línia {line_idx+1}: {line}"
-            else:
-                in_run_block = False
-
-    # 4. Assegurar que els inputs clau es passen a través de env:
-    expected_env_keys = [
-        "EVENT_NAME", "INPUT_MODE", "EVENT_SCHEDULE",
-        "INPUT_ACTION", "INPUT_DRY_RUN", "INPUT_ACTOR",
-        "INPUT_RUN_ID", "INPUT_UNLOCK_REASON"
-    ]
-    for k in expected_env_keys:
-        assert f"{k}:" in content, f"La variable d'entorn {k} ha d'estar declarada a env:"
-
-    # 5. Assegurar absència de l'antiga expressió */15 i de rellotge (date -u / MINUTE == 0)
-    assert "*/15 * * * *" not in content
-    assert "MINUTE=$(date" not in content
-    assert "[ \"$MINUTE\" -eq 0 ]" not in content
-
-    # 6. Verificació de no-superposició temporal dels 3 crons (24 hores x 60 minuts)
-    hours = list(range(24))
-    minutes = list(range(60))
-
-    triggered_daily = set()
-    triggered_hourly = set()
-    triggered_fast = set()
-
-    for h in hours:
-        for m in minutes:
-            if m in (15, 30, 45):
-                triggered_fast.add((h, m))
-            if m == 0 and h != 3:
-                triggered_hourly.add((h, m))
-            if m == 0 and h == 3:
-                triggered_daily.add((h, m))
-
-    assert len(triggered_fast.intersection(triggered_hourly)) == 0
-    assert len(triggered_fast.intersection(triggered_daily)) == 0
-    assert len(triggered_hourly.intersection(triggered_daily)) == 0
-    assert len(triggered_daily) == 1
-    assert len(triggered_hourly) == 23
-    assert len(triggered_fast) == 72
-    assert len(triggered_fast | triggered_hourly | triggered_daily) == 96
-
-    # 7. Verificació de resolució de mode
-    def resolve_mode(event_name: str, event_schedule: str, input_mode: str) -> str:
-        if event_name == "workflow_dispatch":
-            return input_mode
-        elif event_schedule == "0 3 * * *":
-            return "daily"
-        elif event_schedule == "0 0-2,4-23 * * *":
-            return "hourly"
-        elif event_schedule == "15,30,45 * * * *":
-            return "fast"
-        else:
-            return "fast"
-
-    assert resolve_mode("schedule", cron_daily, "") == "daily"
-    assert resolve_mode("schedule", cron_hourly, "") == "hourly"
-    assert resolve_mode("schedule", cron_fast, "") == "fast"
-    assert resolve_mode("workflow_dispatch", "", "daily") == "daily"
-    assert resolve_mode("workflow_dispatch", "", "hourly") == "hourly"
-    assert resolve_mode("workflow_dispatch", "", "fast") == "fast"
-    assert "default: ''" in content
-
-
-# =============================================================================
-# GRUP J: VALIDACIÓ ESTRICTA D'OCID REAL EN OPERACIÓ DE PRODUCCIÓ (FASE 7)
-# =============================================================================
+    daily = workflows / "daily_pipeline.yml"
+    assert daily.exists()
+    content = daily.read_text(encoding="utf-8").lower()
+    assert "surebet" not in content
+    assert "moviodds" not in content
+    assert "workflow_dispatch:" in content
+    assert "schedule:" in content
 
 def test_e2e_group_j1_run_watchdog_real_operation_rejects_missing_instance_ocid(monkeypatch):
     """

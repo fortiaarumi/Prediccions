@@ -121,6 +121,10 @@ def test_server_side_filter_excludes_test_data(supabase_env):
         assert "TEST_" not in opp.get("matchup", "")
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUN_REAL_SUPABASE_E2E") != "1",
+    reason="La prova real escriu sessions i heartbeat a Supabase; activar-la explícitament.",
+)
 def test_web_real_e2e_operator_login_and_search_lifecycle(web_server, chrome_driver, supabase_env):
     """
     Executa la prova de punta a punta al navegador real:

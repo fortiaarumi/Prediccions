@@ -301,12 +301,11 @@ class ValueBetEngine:
         bet365_odds: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
-        Analitza els mercats del partit combinant de forma híbrida les quotes oficials
-        disponibles a Winamax i Bet365. Si una casa no té publicat un mercat (o encara no
-        n'ha obert la línia), s'utilitza l'altra casa per oferir totes les opcions reals.
+        Analitza únicament mercats amb quotes reals de Winamax. El paràmetre Bet365
+        es manté temporalment per compatibilitat amb callers antics, però s'ignora.
         """
         winamax_odds = winamax_odds or {}
-        bet365_odds = bet365_odds or {}
+        bet365_odds = {}
 
         w_is_stale = bool(winamax_odds.get("is_stale")) or (winamax_odds.get("freshness") in ("STALE", "UNKNOWN"))
         w_freshness = winamax_odds.get("freshness") or ("UNKNOWN" if w_is_stale else "FRESH")
@@ -753,24 +752,32 @@ class ValueBetEngine:
                 v["provenance"] = "BET365"
                 single_markets.append(v)
 
-        for m in single_markets:
-            prov = m.get("provenance")
-            if prov == "WINAMAX":
-                m["is_stale"] = w_is_stale
-                m["freshness"] = w_freshness
-                if w_is_stale:
-                    m["rejection_reason"] = w_reason
-            elif prov == "BET365":
-                m["is_stale"] = b_is_stale
-                m["freshness"] = b_freshness
-                if b_is_stale:
-                    m["rejection_reason"] = b_reason
+        winamax_markets = []
+        for market in single_markets:
+            source = str(market.get("bookie") or market.get("provenance") or "").upper()
+            winamax_odd = market.get("bookie_odd_winamax")
+            if "WINAMAX" not in source or winamax_odd is None or float(winamax_odd) <= 1.0:
+                continue
+            market["bookie"] = "Winamax"
+            market["provenance"] = "WINAMAX"
+            market["bookie_odd"] = float(winamax_odd)
+            market["is_stale"] = w_is_stale
+            market["freshness"] = w_freshness
+            if w_is_stale:
+                market["rejection_reason"] = w_reason
+            for key in list(market):
+                if "bet365" in str(key).lower() or "moviodds" in str(key).lower():
+                    market.pop(key, None)
+            winamax_markets.append(market)
+
+        single_markets = winamax_markets
 
         # Ordenar mercats pel major Valor Esperat (+EV%)
         single_markets.sort(key=lambda x: x["ev_pct"], reverse=True)
         value_bets = [
             m for m in single_markets
             if m["is_value"] and not m.get("is_stale") and m.get("freshness") not in ("STALE", "UNKNOWN")
+            and float(m.get("bookie_odd_winamax") or 0.0) > 1.0
         ]
 
         return {

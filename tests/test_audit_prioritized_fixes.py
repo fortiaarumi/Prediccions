@@ -262,10 +262,10 @@ def test_7_prob_propagation_value_bets_and_combos():
 
 
 # =============================================================================
-# CAS 8: REGRESSIÓ BET365 SEVILLA VS OSASUNA: QUOTES 1.29 I 8.50
+# CAS 8: QUOTES BET365 NO ENTREN AL PIPELINE PREDICTIU
 # =============================================================================
 def test_8_bet365_real_odds_regression_129_and_850():
-    """Regressió de les quotes reals de Bet365: Over 6 a 1.29 (+7.7% EV) i Exactly 6 a 8.50 (-35.1% EV)."""
+    """Les quotes Bet365 s'ignoren encara que arribin al motor de valor predictiu."""
     engine = ValueBetEngine()
     pred = {
         "home_team": "Sevilla FC",
@@ -293,27 +293,16 @@ def test_8_bet365_real_odds_regression_129_and_850():
     res = engine.analyze_match_betting(pred, winamax_odds={}, bet365_odds=real_b365_corners)
     singles = res.get("single_markets", [])
 
-    exact_markets = [m for m in singles if "Exact" in m.get("name", "")]
-    assert len(exact_markets) == 0
-
-    over_6 = next(m for m in singles if m["category"] == "Córners" and "6" in m["name"])
-    assert over_6["bookie_odd"] == 1.29
-    assert over_6["bookie_odd"] != 8.50
-    assert over_6["bookie"] == "Bet365"
-    assert over_6["provenance"] == "BET365"
-    assert over_6["ev_pct"] == 7.7
-    assert over_6["is_value"] is True
-
-    p_exact_6 = float(poisson.pmf(6, 9.5))
-    ev_exact_6 = (p_exact_6 * 8.50 - 1.0) * 100.0
-    assert math.isclose(ev_exact_6, -35.07, abs_tol=0.1)
+    assert not any(m.get("bookie") == "Bet365" for m in singles)
+    assert not any("bookie_odd_bet365" in m for m in singles)
+    assert res.get("value_bets", []) == []
 
 
 # =============================================================================
 # TESTS D'INTEGRITAT ADDICIONALS (EXPORTER, COMBINADES I MARCADOR MODAL)
 # =============================================================================
-def test_cross_matching_bet365_odds():
-    """Comprova el cross-matching de quotes Bet365 a single_markets."""
+def test_predictive_markets_use_only_winamax_when_both_sources_are_passed():
+    """Les quotes Bet365 no s'han de creuar amb les quotes Winamax predictives."""
     engine = ValueBetEngine()
     pred = {
         "home_team": "Team A", "away_team": "Team B",
@@ -336,11 +325,13 @@ def test_cross_matching_bet365_odds():
 
     m_1 = next(m for m in singles if "Victòria Local" in m["name"])
     assert m_1["bookie_odd_winamax"] == 2.10
-    assert m_1["bookie_odd_bet365"] == 2.05
+    assert "bookie_odd_bet365" not in m_1
+    assert m_1["bookie"] == "Winamax"
 
     m_corn = next(m for m in singles if m["category"] == "Córners" and "9.5" in m["name"])
     assert m_corn["bookie_odd_winamax"] == 1.90
-    assert m_corn["bookie_odd_bet365"] == 1.95
+    assert "bookie_odd_bet365" not in m_corn
+    assert m_corn["bookie"] == "Winamax"
 
 
 def test_combo_engine_rejects_negative_ev():
@@ -673,11 +664,10 @@ def test_ambiguous_market_without_metadata_yields_no_value_bet():
     assert len([m for m in vb if "10" in m.get("name", "")]) == 0
 
 
-def test_end_to_end_trace_real_odd_to_all_value_bets():
+def test_end_to_end_trace_bet365_quote_is_not_used_for_prediction():
     """
-    Punt 5: Segueix un exemple complet utilitzant exclusivament les classes
-    i models reals de producció (DatabaseManager, MatchPredictor, ValueBetEngine)
-    amb les dades reals de Sevilla vs Osasuna de la base de dades i de la memòria cau Bet365.
+    Segueix el model real i comprova que una quota Bet365 no alimenta les apostes
+    predictives Winamax.
     """
     from database.db_manager import DatabaseManager
     from engine.match_predictor import MatchPredictor
@@ -723,69 +713,8 @@ def test_end_to_end_trace_real_odd_to_all_value_bets():
 
     engine = ValueBetEngine(kelly_fraction=0.25)
     bet_analysis = engine.analyze_match_betting(pred, winamax_odds={}, bet365_odds=raw_b365_feed)
-    vb_list = bet_analysis["value_bets"]
-    over_6_vb = next((vb for vb in vb_list if vb["category"] == "Córners" and "6" in vb["name"]), None)
-
-    assert over_6_vb is not None
-    assert over_6_vb["bookie_odd"] == 1.29
-    assert over_6_vb["market_format"] == "EUROPEAN_3WAY"
-    assert over_6_vb["market_type"] == "OVER"
-    assert over_6_vb["model_prob"] == 83.5
-    assert over_6_vb["push_prob"] == 0.0
-    assert over_6_vb["loss_prob"] == 16.5
-    assert over_6_vb["fair_odd"] == 1.20
-    assert over_6_vb["ev_pct"] == 7.7
-    assert over_6_vb["kelly_pct"] == 6.7
-
-    # 4. Verificació de la transformació fidel de l'exportador WebDataExporter (lines 2688-2713)
-    p_calc = float(over_6_vb.get("model_prob", 0.0)) / 100.0
-    edge_val = over_6_vb.get("ev_pct")
-    stake_val = over_6_vb.get("kelly_pct", 2.5)
-    b365_odd = float(over_6_vb.get("bookie_odd_bet365")) if over_6_vb.get("bookie_odd_bet365") else None
-    p_push = float(over_6_vb.get("push_prob", 0.0)) / 100.0
-    edge_b365 = round((p_calc * b365_odd + p_push - 1.0) * 100.0, 1) if b365_odd is not None else None
-
-    exported_item = {
-        "competition_id": "LALIGA",
-        "competition_name": "LaLiga EA Sports",
-        "matchup": f"{sev_data['name']} vs {osa_data['name']}",
-        "date": "2026-10-25 18:30:00",
-        "selection": over_6_vb.get("name"),
-        "category": over_6_vb.get("category"),
-        "market_type": over_6_vb.get("market_type"),
-        "market_format": over_6_vb.get("market_format"),
-        "bookie": "Bet365",
-        "provenance": "BET365",
-        "bookie_odd": 1.29,
-        "bookie_odd_winamax": None,
-        "bookie_odd_bet365": 1.29,
-        "rejection_reason_bet365": None,
-        "model_prob": 83.5,
-        "push_prob": 0.0,
-        "loss_prob": 16.5,
-        "fair_odd": 1.20,
-        "edge_pct": 7.7,
-        "edge_pct_winamax": None,
-        "edge_pct_bet365": edge_b365,
-        "kelly_stake": 6.7
-    }
-
-    assert exported_item["selection"] == "Més de 6.0 Córners"
-    assert exported_item["category"] == "Córners"
-    assert exported_item["market_type"] == "OVER"
-    assert exported_item["market_format"] == "EUROPEAN_3WAY"
-    assert exported_item["bookie"] == "Bet365"
-    assert exported_item["provenance"] == "BET365"
-    assert exported_item["bookie_odd"] == 1.29
-    assert exported_item["bookie_odd_bet365"] == 1.29
-    assert exported_item["model_prob"] == 83.5
-    assert exported_item["push_prob"] == 0.0
-    assert exported_item["loss_prob"] == 16.5
-    assert exported_item["fair_odd"] == 1.20
-    assert exported_item["edge_pct"] == 7.7
-    assert exported_item["edge_pct_bet365"] == 7.7
-    assert exported_item["kelly_stake"] == 6.7
-
+    assert bet_analysis["value_bets"] == []
+    assert not any(m.get("bookie") == "Bet365" for m in bet_analysis["single_markets"])
 
 
 

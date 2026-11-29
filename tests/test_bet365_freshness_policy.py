@@ -133,8 +133,8 @@ def test_6_bet365_scraper_failure_preserves_cache_without_updating_timestamp(tmp
     assert data["LALIGA_realmadrid_barcelona"]["captured_at"] == orig_ts
 
 
-def test_7_bet365_stale_and_unknown_excluded_from_value_bets():
-    """Valida que ValueBetEngine exclou terminantment quotes Bet365 amb estat STALE o UNKNOWN."""
+def test_7_bet365_quotes_are_not_predictive_even_when_fresh():
+    """ValueBetEngine només admet Winamax, amb independència de frescor de Bet365."""
     engine = ValueBetEngine(kelly_fraction=0.25)
 
     pred = {
@@ -149,7 +149,7 @@ def test_7_bet365_stale_and_unknown_excluded_from_value_bets():
         "corners": {"prob_over_corners": {"over_9_5": 50.0}}
     }
 
-    # Cas A: Bet365 FRESH amb +EV
+    # Cas A: Bet365 FRESH amb +EV no entra al pipeline predictiu
     fresh_b365 = {
         "matched": True,
         "freshness": "FRESH",
@@ -159,9 +159,8 @@ def test_7_bet365_stale_and_unknown_excluded_from_value_bets():
     }
     res_fresh = engine.analyze_match_betting(pred, winamax_odds={}, bet365_odds=fresh_b365)
     vb_fresh = res_fresh.get("value_bets", [])
-    assert len(vb_fresh) > 0
-    assert vb_fresh[0]["bookie"] == "Bet365"
-    assert vb_fresh[0]["provenance"] == "BET365"
+    assert vb_fresh == []
+    assert not any(m.get("bookie") == "Bet365" for m in res_fresh.get("single_markets", []))
 
     # Cas B: Bet365 STALE
     stale_b365 = {
@@ -188,8 +187,8 @@ def test_7_bet365_stale_and_unknown_excluded_from_value_bets():
     assert len(res_unknown.get("value_bets", [])) == 0
 
 
-def test_8_bet365_provenance_preservation():
-    """Verifica que la procedència (provenance) es manté amb fidelitat (BET365, MANUAL_OVERRIDE, etc.)."""
+def test_8_bet365_provenance_is_not_exported_to_predictive_value_bets():
+    """Una quota Bet365 no s'exporta com a aposta predictiva encara que sigui fresca."""
     engine = ValueBetEngine(kelly_fraction=0.25)
     pred = {
         "home_team": {"name": "Lecce", "id": "LEC"},
@@ -210,10 +209,8 @@ def test_8_bet365_provenance_preservation():
         "1X2": {"1": 2.50, "X": 3.20, "2": 3.40}
     }
     res = engine.analyze_match_betting(pred, winamax_odds={}, bet365_odds=b365_feed)
-    vb = res["value_bets"][0]
-    assert vb["provenance"] == "BET365"
-    assert vb["bookie_odd_bet365"] == 2.50
-    assert vb["bookie"] == "Bet365"
+    assert res["value_bets"] == []
+    assert not any(m.get("bookie") == "Bet365" for m in res["single_markets"])
 
 
 def test_9_bet365_git_commit_timestamp_never_confused():
@@ -428,13 +425,13 @@ def test_12_legacy_cache_without_captured_at_is_unknown_and_recovers_on_fresh_ca
         }
     })
 
-    # 3. La disponibilitat de l'aposta de valor es recupera automàticament
+    # 3. La captura és fresca, però Bet365 no s'utilitza en prediccions
     odds_recovered = scraper.get_match_odds("Sevilla", "Betis", "LALIGA")
     assert odds_recovered["matched"] is True
     assert odds_recovered["freshness"] == "FRESH"
     res_recovered = engine.analyze_match_betting(pred, winamax_odds={}, bet365_odds=odds_recovered)
-    assert len(res_recovered["value_bets"]) > 0
-    assert res_recovered["value_bets"][0]["bookie"] == "Bet365"
+    assert res_recovered["value_bets"] == []
+    assert not any(m.get("bookie") == "Bet365" for m in res_recovered["single_markets"])
 
 
 
@@ -567,7 +564,8 @@ def test_14_preservation_of_historical_odds_when_stale(tmp_path):
     assert odds_recovered["1X2"]["1"] == 2.25
     assert odds_recovered["corners"]["Over 9.5"] == 1.95
     res_rec = engine.analyze_match_betting(pred, winamax_odds={}, bet365_odds=odds_recovered)
-    assert len(res_rec["value_bets"]) > 0
+    assert res_rec["value_bets"] == []
+    assert not any(m.get("bookie") == "Bet365" for m in res_rec["single_markets"])
 
 
 
@@ -777,11 +775,8 @@ def test_17_partial_update_of_selections_within_corners_market(tmp_path):
     res = engine.analyze_match_betting(pred, winamax_odds={}, bet365_odds=reval)
     vb_corners = [vb for vb in res["value_bets"] if vb.get("category") == "Córners" or "Córners" in vb.get("name", "")]
 
-    # Over 8.5 és fresca i té EV positiu (prob 65% amb quota 1.75 -> EV = +13.75%)
-    assert any(vb.get("threshold") == 8.5 or "8.5" in vb.get("name", "") for vb in vb_corners)
-
-    # Under 9.5 (encara que tingués prob 70% per a quota 1.80) MAI pot entrar perquè és STALE i no és a active odds
-    assert not any("9.5" in vb.get("name", "") for vb in vb_corners), "Under 9.5 STALE mai ha de produir una value bet"
+    # La frescor de la captura es conserva per als agents, però no alimenta valor predictiu.
+    assert vb_corners == []
 
 
 def test_18_collision_prevention_across_corner_market_types(tmp_path):

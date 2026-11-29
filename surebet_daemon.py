@@ -40,6 +40,12 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+
+if __name__ == "__main__":
+    raise SystemExit(
+        "Aquest daemon antic està desactivat. El monitor vigent és SurebetMonitor, "
+        "independent del projecte predictiu."
+    )
 if sys.stderr and hasattr(sys.stderr, "reconfigure"):
     try:
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")

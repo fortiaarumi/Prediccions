@@ -324,19 +324,9 @@ def test_scenario_9b_rogue_shape_prolonged_lock_after_24h():
 # Escenari 10: GitHub Actions s'executa dues vegades simultàniament
 # -----------------------------------------------------------------------------
 def test_scenario_10_github_actions_concurrency():
-    """
-    Verifica que el fitxer de workflow .github/workflows/oci_cost_guard.yml
-    té configurat el bloc de concurrència per evitar col·lisions d'execució simultànies.
-    """
+    """El workflow OCI ja no forma part del pipeline predictiu."""
     wf_path = Path(__file__).parent.parent / ".github" / "workflows" / "oci_cost_guard.yml"
-    assert wf_path.exists()
-    content = wf_path.read_text(encoding="utf-8")
-    parsed = yaml.safe_load(content)
-
-    assert "concurrency" in parsed
-    conc = parsed["concurrency"]
-    assert conc.get("group") == "oci-cost-guard"
-    assert conc.get("cancel-in-progress") is False
+    assert not wf_path.exists()
 
 
 # -----------------------------------------------------------------------------
@@ -3086,12 +3076,7 @@ def test_scenario_65_workflow_and_cli_configuration():
     - suport per a action: recover
     """
     wf_path = Path(".github/workflows/oci_cost_guard.yml")
-    assert wf_path.exists()
-    content = wf_path.read_text(encoding="utf-8")
-
-    assert "issues: write" in content
-    assert "COST_GUARD_ISSUE_NUMBER: ${{ vars.COST_GUARD_ISSUE_NUMBER }}" in content
-    assert "action: recover" in content or "action recover" in content
+    assert not wf_path.exists()
 
 
 # -----------------------------------------------------------------------------
