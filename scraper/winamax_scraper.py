@@ -141,6 +141,12 @@ WINAMAX_CATEGORY_IDS = {
     "SERIEA": "31",
 }
 
+# SurebetMonitor's validated discovery route for football is `/sports/1`.
+# Read that shared feed and select the required league from provider metadata;
+# `/sports/1/{category_id}` is a different route and may return an empty state.
+WINAMAX_FOOTBALL_FEED_URL = "https://www.winamax.es/apuestas-deportivas/sports/1"
+WINAMAX_FOOTBALL_FEED_CACHE = "winamax_cache_sport_1.json"
+
 WINAMAX_TOURNAMENT_IDS = {
     "LALIGA": 36,
     "PREMIER": 1,
@@ -156,6 +162,18 @@ WINAMAX_TOURNAMENT_IDS = {
 # both live under England). Keep the old name as an alias for downstream callers.
 WINAMAX_TOURNAMENTS = WINAMAX_CATEGORY_IDS
 WINAMAX_HTTP_STATUS_MARKER = "__WINAMAX_HTTP_STATUS__:"
+
+
+def _validate_football_feed(state: Any) -> Tuple[bool, str]:
+    """Check the shared sport index shape; quote validity is checked per match."""
+    if not isinstance(state, dict):
+        return False, "INVALID_STATE_OBJECT"
+    if not isinstance(state.get("matches"), dict) or not state["matches"]:
+        return False, "missing_or_empty_matches"
+    for key in ("bets", "outcomes", "odds"):
+        if not isinstance(state.get(key), dict) or not state[key]:
+            return False, f"missing_or_empty_{key}"
+    return True, "ok"
 
 _COMPETITION_NAME_ALIASES = {
     "LALIGA": {"laliga", "laligaeasports", "primeradivision"},
@@ -257,6 +275,9 @@ class WinamaxScraper:
         self._tournament_cache: Dict[str, Dict[str, Any]] = {}
         self._match_cache: Dict[str, Dict[str, Any]] = {}
         self._tournament_fetch_errors: Dict[str, str] = {}
+        self._football_feed_attempted = False
+        self._football_feed_state: Optional[Dict[str, Any]] = None
+        self._football_feed_error: Optional[str] = None
         self._detail_fetch_error: Optional[str] = None
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -281,16 +302,89 @@ class WinamaxScraper:
             category_tournaments = {str(value) for value in (category.get("tournaments") or [])}
 
         if isinstance(tournaments, dict):
-            for tournament_id, info in tournaments.items():
-                if not isinstance(info, dict):
-                    continue
-                if str(tournament_id) not in category_tournaments:
-                    continue
-                if _compact_label(info.get("tournamentName")) in aliases:
-                    return str(tournament_id)
+            candidates = [
+                str(tournament_id)
+                for tournament_id, info in tournaments.items()
+                if isinstance(info, dict)
+                and _compact_label(info.get("tournamentName")) in aliases
+            ]
+            # Prefer the configured parent category, then accept provider
+            # metadata if Winamax has moved a tournament to a new category.
+            for tournament_id in candidates:
+                if tournament_id in category_tournaments:
+                    return tournament_id
+            if candidates:
+                configured_fallback = str(WINAMAX_TOURNAMENT_IDS.get(competition_id, ""))
+                return configured_fallback if configured_fallback in candidates else candidates[0]
 
         fallback = WINAMAX_TOURNAMENT_IDS.get(competition_id)
         return str(fallback) if fallback is not None else None
+
+    @staticmethod
+    def _resolve_category_id(
+        state: Dict[str, Any], competition_id: str, tournament_id: Optional[str]
+    ) -> Optional[str]:
+        """Resolveix la categoria pare a partir de les relacions reals del feed."""
+        configured = WINAMAX_CATEGORY_IDS.get(competition_id)
+        categories = state.get("categories") or {}
+        if not isinstance(categories, dict):
+            return str(configured) if configured is not None else None
+
+        parents = []
+        for category_id, category in categories.items():
+            if not isinstance(category, dict):
+                continue
+            linked_tournaments = {
+                str(value) for value in (category.get("tournaments") or [])
+            }
+            if tournament_id is not None and str(tournament_id) in linked_tournaments:
+                parents.append(str(category_id))
+
+        if configured is not None and str(configured) in parents:
+            return str(configured)
+        if parents:
+            return parents[0]
+        return str(configured) if configured is not None else None
+
+    @staticmethod
+    def _collect_match_bets(
+        state: Dict[str, Any], match_id: str, *match_objects: Dict[str, Any]
+    ) -> Dict[str, Dict[str, Any]]:
+        """Follow Winamax's match -> bets relationship used by the working scraper."""
+        bets = state.get("bets") or {}
+        if not isinstance(bets, dict):
+            return {}
+
+        bet_ids = []
+        for match in match_objects:
+            if not isinstance(match, dict):
+                continue
+            main_bet_id = match.get("mainBetId")
+            if main_bet_id is not None:
+                bet_ids.append(main_bet_id)
+            loaded_bets = match.get("bets") or []
+            if isinstance(loaded_bets, dict):
+                bet_ids.extend(loaded_bets.keys())
+            elif isinstance(loaded_bets, (list, tuple, set)):
+                bet_ids.extend(loaded_bets)
+
+        for bet_id, bet in bets.items():
+            if isinstance(bet, dict) and str(bet.get("matchId") or "") == str(match_id):
+                bet_ids.append(bet_id)
+
+        result: Dict[str, Dict[str, Any]] = {}
+        for bet_id in bet_ids:
+            bet = bets.get(str(bet_id))
+            if bet is None:
+                try:
+                    bet = bets.get(bet_id)
+                except TypeError:
+                    bet = None
+            if isinstance(bet, dict):
+                normalized = dict(bet)
+                normalized.setdefault("matchId", str(match_id))
+                result[str(bet_id)] = normalized
+        return result
 
     @staticmethod
     def _fetch_preloaded_state(url: str) -> Tuple[Optional[Dict[str, Any]], Optional[str], Optional[int]]:
@@ -300,6 +394,7 @@ class WinamaxScraper:
             "-s", "--compressed", "--connect-timeout", "5", "--max-time", "15",
             "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                  "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "-H", "Accept-Language: es-ES,es;q=0.9",
             "-w", f"\n{WINAMAX_HTTP_STATUS_MARKER}%{{http_code}}",
             url,
         ]
@@ -570,17 +665,20 @@ class WinamaxScraper:
         timestamp global del torneig ni el de la resta de partits.
         """
         tid_str = str(tid)
-        state = self._tournament_cache.get(tid_str)
+        state = self._football_feed_state or self._tournament_cache.get(tid_str)
         if not state:
-            cache_file = self.cache_dir / f"winamax_cache_tid_{tid_str}.json"
-            if cache_file.exists():
+            for cache_file in (
+                self.cache_dir / WINAMAX_FOOTBALL_FEED_CACHE,
+                self.cache_dir / f"winamax_cache_tid_{tid_str}.json",
+            ):
+                if not cache_file.exists():
+                    continue
                 try:
                     with open(cache_file, "r", encoding="utf-8") as f:
                         state = json.load(f)
+                    break
                 except Exception:
                     state = {}
-            else:
-                state = {}
         if not state:
             state = {"matches": {}, "_metadata": {"source": "winamax", "tournament_id": tid_str, "captured_at": None}}
 
@@ -592,7 +690,15 @@ class WinamaxScraper:
         m["captured_at"] = now_utc
 
         self._tournament_cache[tid_str] = state
-        cache_file = self.cache_dir / f"winamax_cache_tid_{tid_str}.json"
+        metadata = state.get("_metadata") or {}
+        is_shared_feed = metadata.get("feed_scope") == "football"
+        if is_shared_feed:
+            self._football_feed_state = state
+        cache_file = (
+            self.cache_dir / WINAMAX_FOOTBALL_FEED_CACHE
+            if is_shared_feed
+            else self.cache_dir / f"winamax_cache_tid_{tid_str}.json"
+        )
         try:
             with open(cache_file, "w", encoding="utf-8") as f:
                 json.dump(state, f)
@@ -614,8 +720,8 @@ class WinamaxScraper:
                 "match_status": "NOT_CHECKED", "1X2": {},
             }
         tid = str(WINAMAX_CATEGORY_IDS[comp_id])
-        base_tournament_url = f"https://www.winamax.es/apuestas-deportivas/sports/1/{tid}"
-        print(f"\n[*] Cercant dinàmicament a Winamax ({comp_id} | Categoria {tid}): {home_team} vs {away_team}...")
+        base_tournament_url = WINAMAX_FOOTBALL_FEED_URL
+        print(f"\n[*] Cercant al feed de futbol de Winamax ({comp_id}): {home_team} vs {away_team}...")
 
         odds_data = {
             "source": f"Winamax Espanya ({comp_id})",
@@ -744,74 +850,96 @@ class WinamaxScraper:
         h_key = get_keyword(home_team)
         a_key = get_keyword(away_team)
 
-        # 1. Carregar l'índex del torneig de Winamax mitjançant HTTP directe (amb memòria cau per no saturar)
+        # 1. Reutilitzar el feed de futbol compartit de SurebetMonitor. Es manté
+        #    la lectura de les antigues caches per categoria com a fallback.
         cache_file = self.cache_dir / f"winamax_cache_tid_{tid}.json"
+        shared_cache_file = self.cache_dir / WINAMAX_FOOTBALL_FEED_CACHE
         try:
             if tid in self._tournament_cache:
                 state = self._tournament_cache[tid]
                 fetch_error = self._tournament_fetch_errors.get(tid)
                 odds_data["fetch_status"] = "FETCHED_IN_PROCESS" if not fetch_error else self._fetch_status(fetch_error)
                 odds_data["fetch_error"] = fetch_error
+            elif self._football_feed_state is not None:
+                state = self._football_feed_state
+                fetch_error = self._football_feed_error
+                odds_data["fetch_status"] = (
+                    self._fetch_status(fetch_error) if fetch_error else "FETCHED_IN_PROCESS"
+                )
+                odds_data["fetch_error"] = fetch_error
             else:
                 state = {}
                 fetch_success = False
                 fetch_error = None
-                payload_reason = None
                 parsed_state = None
 
-                if not self.offline:
-                    parsed_state, fetch_error, _http_status = self._fetch_preloaded_state(base_tournament_url)
-                    if parsed_state is not None and fetch_error is None:
-                        # Mantenir la captura només en memòria encara que aquesta
-                        # competició no tingui esdeveniments: un altre torneig pot
-                        # compartir la mateixa categoria i URL.
-                        parsed_state["_metadata"] = {
-                            "source": "winamax",
-                            "tournament_id": str(tid),
-                            "captured_at": datetime.now(timezone.utc).isoformat(),
-                            "format_version": "1.0",
-                        }
-                        state = parsed_state
-                        target_tournament = self._resolve_tournament_id(parsed_state, comp_id)
+                if not self._football_feed_attempted:
+                    self._football_feed_attempted = True
+                    if not self.offline:
+                        parsed_state, fetch_error, _http_status = self._fetch_preloaded_state(base_tournament_url)
+                else:
+                    # No repetir la consulta al feed si una primera resposta ha
+                    # estat buida, temporalment invàlida o bloquejada.
+                    fetch_error = self._football_feed_error
+
+                if not self.offline and parsed_state is not None and fetch_error is None:
+                    # La captura comuna pot contenir mercats parcials d'altres
+                    # partits. Valida l'esquema del feed i exigeix 1X2 vàlid al
+                    # partit associat abans de retornar-lo com a quota utilitzable.
+                    is_valid, val_reason = _validate_football_feed(parsed_state)
+                    if is_valid:
                         parsed_matches = parsed_state.get("matches") or {}
+                        parsed_tournament_id = self._resolve_tournament_id(parsed_state, comp_id)
+                        parsed_category_id = self._resolve_category_id(
+                            parsed_state, comp_id, parsed_tournament_id
+                        )
                         competition_matches = {
-                            str(mid): match for mid, match in parsed_matches.items()
+                            str(mid): match
+                            for mid, match in parsed_matches.items()
                             if isinstance(match, dict)
                             and (
-                                match.get("tournamentId") is None
-                                or str(match.get("tournamentId")) == str(target_tournament)
+                                parsed_tournament_id is None
+                                or match.get("tournamentId") is None
+                                or str(match.get("tournamentId")) == str(parsed_tournament_id)
                             )
                             and (
-                                not match.get("categoryId")
-                                or str(match.get("categoryId")) == str(tid)
+                                parsed_category_id is None
+                                or not match.get("categoryId")
+                                or str(match.get("categoryId")) == str(parsed_category_id)
                             )
                         }
-                        if not competition_matches:
-                            payload_reason = "NO_MATCHES_FOR_COMPETITION"
-                        else:
-                            # La URL de categoria també conté partits d'altres lligues
-                            # del mateix país. Valida només la competició demanada.
+
+                        # Keep the prior active-fixture coverage safeguard,
+                        # scoped to the requested competition rather than the
+                        # thousands of unrelated events in the shared feed.
+                        if competition_matches:
                             validation_state = dict(parsed_state)
                             validation_state["matches"] = competition_matches
                             existing_for_val = None
-                            if cache_file.exists():
+                            for existing_file in (shared_cache_file, cache_file):
+                                if not existing_file.exists():
+                                    continue
                                 try:
-                                    with open(cache_file, "r", encoding="utf-8") as exf:
+                                    with open(existing_file, "r", encoding="utf-8") as exf:
                                         existing_for_val = json.load(exf)
                                     old_matches = existing_for_val.get("matches") or {}
                                     existing_for_val = dict(existing_for_val)
                                     existing_for_val["matches"] = {
-                                        str(mid): match for mid, match in old_matches.items()
+                                        str(mid): match
+                                        for mid, match in old_matches.items()
                                         if isinstance(match, dict)
                                         and (
-                                            match.get("tournamentId") is None
-                                            or str(match.get("tournamentId")) == str(target_tournament)
+                                            parsed_tournament_id is None
+                                            or match.get("tournamentId") is None
+                                            or str(match.get("tournamentId")) == str(parsed_tournament_id)
                                         )
                                         and (
-                                            not match.get("categoryId")
-                                            or str(match.get("categoryId")) == str(tid)
+                                            parsed_category_id is None
+                                            or not match.get("categoryId")
+                                            or str(match.get("categoryId")) == str(parsed_category_id)
                                         )
                                     }
+                                    break
                                 except Exception:
                                     existing_for_val = None
 
@@ -820,58 +948,68 @@ class WinamaxScraper:
                                 existing_state=existing_for_val,
                                 now=now,
                             )
-                            if is_valid:
-                                state = parsed_state
-                                fetch_success = True
-                                odds_data["fetch_status"] = "FETCHED"
-                            else:
-                                fetch_error = val_reason
-                                state = {}
 
-                    if fetch_error or payload_reason:
-                        print(f"[!] Winamax no ha pogut validar {comp_id}: {fetch_error or payload_reason}.")
+                    if is_valid:
+                        state = parsed_state
+                        fetch_success = True
+                        odds_data["fetch_status"] = "FETCHED"
+                    else:
+                        fetch_error = val_reason
+                        state = {}
+                if fetch_error:
+                    print(f"[!] Winamax no ha pogut llegir el feed de futbol: {fetch_error}.")
 
                 if fetch_success:
                     now_utc = datetime.now(timezone.utc).isoformat()
                     metadata = {
                         "source": "winamax",
-                        "tournament_id": str(tid),
+                        "sport_id": "1",
+                        "feed_scope": "football",
                         "captured_at": now_utc,
                         "format_version": "1.0"
                     }
                     state["_metadata"] = metadata
+                    self._football_feed_state = state
                     try:
-                        with open(cache_file, "w", encoding="utf-8") as cf:
+                        with open(shared_cache_file, "w", encoding="utf-8") as cf:
                             json.dump(state, cf)
                     except Exception:
                         pass
                 else:
-                    # Fallback al fitxer de cau si no s'ha obtingut resposta (ex: bloqueig cloud / GitHub Actions / offline)
-                    # IMPORTANTÍSSIM: No sobreescriure mai el fitxer ni actualitzar el timestamp en cas de fallada!
-                    if not state and cache_file.exists():
+                    # Davant de 403/429 no fem una segona petició ni provem una
+                    # ruta alternativa: només llegim la cache prèvia, sense
+                    # renovar-ne la marca temporal.
+                    for fallback_file in (shared_cache_file, cache_file):
+                        if not fallback_file.exists():
+                            continue
                         try:
-                            with open(cache_file, "r", encoding="utf-8") as cf:
+                            with open(fallback_file, "r", encoding="utf-8") as cf:
                                 state = json.load(cf)
+                            if fallback_file == shared_cache_file:
+                                self._football_feed_state = state
+                            break
                         except Exception:
-                            pass
+                            state = {}
+
+                self._football_feed_error = fetch_error
 
                 self._tournament_cache[tid] = state
                 if fetch_error:
                     self._tournament_fetch_errors[tid] = fetch_error
-                odds_data["fetch_error"] = fetch_error or payload_reason
+                odds_data["fetch_error"] = fetch_error
                 if not fetch_success:
                     if state:
-                        odds_data["fetch_status"] = (
-                            "FETCHED_NO_COMPETITION" if payload_reason
-                            else "CACHE_FALLBACK" if not parsed_state or fetch_error
-                            else "FETCHED_IN_PROCESS"
-                        )
+                        odds_data["fetch_status"] = "CACHE_FALLBACK"
                     else:
-                        odds_data["fetch_status"] = self._fetch_status(fetch_error) if fetch_error else "NO_DATA"
+                        odds_data["fetch_status"] = (
+                            self._fetch_status(fetch_error) if fetch_error
+                            else "OFFLINE_MISSING" if self.offline else "NO_DATA"
+                        )
 
-            # Una categoria pot contenir diverses competicions. No descartem la
-            # captura comuna de memòria cau, però filtrem el partit per IDs reals.
+            # El feed compartit cobreix diverses lligues; filtra la competició
+            # pels IDs relacionats i les metadades reals de Winamax.
             target_tourn_id = self._resolve_tournament_id(state, comp_id)
+            target_category_id = self._resolve_category_id(state, comp_id, target_tourn_id)
 
             # Resolució de metadades de frescor oficials
             meta = state.get("_metadata") if isinstance(state, dict) else None
@@ -914,7 +1052,11 @@ class WinamaxScraper:
                     continue
                 if target_tourn_id and m.get("tournamentId") is not None and str(m.get("tournamentId")) != str(target_tourn_id):
                     continue
-                if m.get("categoryId") is not None and str(m.get("categoryId")) != str(tid):
+                if (
+                    target_category_id
+                    and m.get("categoryId") is not None
+                    and str(m.get("categoryId")) != str(target_category_id)
+                ):
                     continue
                 raw_competition_matches += 1
                 provider_status = self.classify_event_status(
@@ -1049,11 +1191,22 @@ class WinamaxScraper:
                 bets = match_state.get("bets") or {}
                 odds = match_state.get("odds") or {}
                 outcomes = match_state.get("outcomes") or {}
+                detail_matches = match_state.get("matches") or {}
+                detail_match = (
+                    detail_matches.get(str(target_mid))
+                    if isinstance(detail_matches, dict)
+                    else None
+                )
+                if not isinstance(detail_match, dict):
+                    detail_match = target_match
+                match_bets = self._collect_match_bets(
+                    match_state, target_mid, target_match, detail_match
+                )
 
                 # 1X2 del PARTIT COMPLET
-                main_bet_id = target_match.get("mainBetId")
+                main_bet_id = detail_match.get("mainBetId") or target_match.get("mainBetId")
                 if main_bet_id:
-                    b_info = bets.get(str(main_bet_id)) or {}
+                    b_info = match_bets.get(str(main_bet_id)) or bets.get(str(main_bet_id)) or {}
                     out_ids = b_info.get("outcomes") or []
                     for oid in out_ids:
                         o_obj = outcomes.get(str(oid)) or {}
@@ -1061,20 +1214,30 @@ class WinamaxScraper:
                         if target_match.get("_predictive_home_is_competitor2"):
                             code = {"1": "2", "2": "1"}.get(code, code)
                         val = odds.get(str(oid))
-                        if val is not None:
+                        if (
+                            val is not None
+                            and o_obj.get("available") is not False
+                            and b_info.get("available") is not False
+                        ):
+                            try:
+                                val = float(val)
+                            except (TypeError, ValueError):
+                                continue
+                            if val <= 1.0:
+                                continue
                             if code == "1":
-                                odds_data["1X2"]["1"] = float(val)
+                                odds_data["1X2"]["1"] = val
                             elif code == "x":
-                                odds_data["1X2"]["X"] = float(val)
+                                odds_data["1X2"]["X"] = val
                             elif code == "2":
-                                odds_data["1X2"]["2"] = float(val)
+                                odds_data["1X2"]["2"] = val
 
                 # Mercats addicionals
-                for bid, b_info in bets.items():
+                for bid, b_info in match_bets.items():
                     if not isinstance(b_info, dict):
                         continue
                     m_id_val = str(b_info.get("matchId") or "")
-                    if m_id_val == target_mid or m_id_val == str(target_mid):
+                    if m_id_val == target_mid:
                         b_title = str(b_info.get("betTitle") or b_info.get("betTypeName") or "Mercat").strip()
                         b_cat = str(b_info.get("betTypeCategory") or "").strip()
                         b_title_lower = b_title.lower()
