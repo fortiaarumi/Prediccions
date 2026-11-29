@@ -269,8 +269,8 @@ def test_04_few_matches_produces_fewer_combos_without_fabrication(combo_engine):
         "date": "2026-10-25 21:00",
         "bet_analysis": {
             "single_markets": [
-                {"name": "1X - Sevilla o Empat", "category": "Doble Oportunitat", "bookie_odd": 1.40, "model_prob": 74.0},
-                {"name": "Més de 1.5 Gols", "category": "Gols", "bookie_odd": 1.28, "model_prob": 78.0}
+                {"name": "1X - Sevilla o Empat", "category": "Doble Oportunitat", "bookie_odd": 1.40, "model_prob": 74.0, "bookie": "Winamax", "is_verified": True},
+                {"name": "Més de 1.5 Gols", "category": "Gols", "bookie_odd": 1.28, "model_prob": 78.0, "bookie": "Winamax", "is_verified": True}
             ]
         }
     }]
@@ -294,8 +294,8 @@ def test_04_few_matches_produces_fewer_combos_without_fabrication(combo_engine):
             "date": "2026-10-25 18:30",
             "bet_analysis": {
                 "single_markets": [
-                    {"name": "1 - Victòria Chelsea", "category": "1X2", "bookie_odd": 1.65, "model_prob": 60.0},
-                    {"name": "1X - Chelsea o Empat", "category": "Doble Oportunitat", "bookie_odd": 1.18, "model_prob": 85.0}
+                    {"name": "1 - Victòria Chelsea", "category": "1X2", "bookie_odd": 1.65, "model_prob": 60.0, "bookie": "Winamax", "is_verified": True},
+                    {"name": "1X - Chelsea o Empat", "category": "Doble Oportunitat", "bookie_odd": 1.18, "model_prob": 85.0, "bookie": "Winamax", "is_verified": True}
                 ]
             }
         }
@@ -834,10 +834,9 @@ def test_20_web_data_exporter_export_void_settlement(temp_db):
 
 def test_parasitic_leg_rejection_and_diverse_c2(combo_engine):
     """
-    Verifica que:
-    1. Una selecció amb EV individual fortament negatiu (com PSG @1.11 amb prob 47.4%, p*o = 0.526)
-       és rebutjada dels pools de combinades quan require_positive_ev=True.
-    2. c2 mai és un superconjunt clònic directe de c1 afegint una selecció paràsita que dilueixi l'EV.
+    L'objectiu és probabilitat conjunta; el paràmetre antic d'EV no ha de filtrar
+    seleccions ni canviar la suite. Les dues combinades SEMI han de ser diferents
+    i estar ordenades per probabilitat estimada.
     """
     three_matches = [
         {
@@ -849,7 +848,7 @@ def test_parasitic_leg_rejection_and_diverse_c2(combo_engine):
             "date": "2026-11-07 18:30",
             "bet_analysis": {
                 "single_markets": [
-                    {"name": "1 - Victòria Parma", "category": "1X2", "bookie_odd": 2.80, "model_prob": 39.5}
+                    {"name": "1 - Victòria Parma", "category": "1X2", "bookie_odd": 2.80, "model_prob": 39.5, "bookie": "Winamax", "is_verified": True}
                 ]
             }
         },
@@ -862,7 +861,7 @@ def test_parasitic_leg_rejection_and_diverse_c2(combo_engine):
             "date": "2026-11-07 20:45",
             "bet_analysis": {
                 "single_markets": [
-                    {"name": "1 - Victòria Auxerre", "category": "1X2", "bookie_odd": 3.40, "model_prob": 37.0}
+                    {"name": "1 - Victòria Auxerre", "category": "1X2", "bookie_odd": 3.40, "model_prob": 37.0, "bookie": "Winamax", "is_verified": True}
                 ]
             }
         },
@@ -875,30 +874,25 @@ def test_parasitic_leg_rejection_and_diverse_c2(combo_engine):
             "date": "2026-11-07 21:00",
             "bet_analysis": {
                 "single_markets": [
-                    {"name": "1 - Victòria PSG", "category": "1X2", "bookie_odd": 1.11, "model_prob": 47.4}
+                    {"name": "1 - Victòria PSG", "category": "1X2", "bookie_odd": 1.11, "model_prob": 47.4, "bookie": "Winamax", "is_verified": True}
                 ]
             }
         }
     ]
 
-    suite = combo_engine.generate_few_matches_combos_suite(three_matches, require_positive_ev=True)
-    semi_combos = suite.get("semi", [])
+    suite_with_ev_flag = combo_engine.generate_few_matches_combos_suite(three_matches, require_positive_ev=True)
+    suite_without_ev_flag = combo_engine.generate_few_matches_combos_suite(three_matches, require_positive_ev=False)
+    semi_combos = suite_with_ev_flag.get("semi", [])
+    other_semi = suite_without_ev_flag.get("semi", [])
 
-    # Ha de generar com a mínim Semi #1 (Parma @2.80 + Auxerre @3.40 = @9.52, EV > 0%)
-    assert len(semi_combos) >= 1
-    c1 = semi_combos[0]
-    c1_matchups = {l["matchup"] for l in c1["legs"]}
-    assert "Parma vs Bologna" in c1_matchups
-    assert "Auxerre vs Marseille" in c1_matchups
-    assert "PSG vs Troyes" not in c1_matchups
-    assert c1["ev_pct"] > 0.0
-
-    # Si es genera Semi #2, MAI no ha de ser un superconjunt amb PSG @1.11 afegit paràsitament
-    if len(semi_combos) >= 2:
-        c2 = semi_combos[1]
-        c2_legs_names = {l["name"] for l in c2["legs"]}
-        c1_legs_names = {l["name"] for l in c1["legs"]}
-        assert not (c1_legs_names.issubset(c2_legs_names)), "c2 no pot ser un superconjunt clònic de c1"
-        assert "1 - Victòria PSG" not in c2_legs_names, "PSG @1.11 no pot ser admès per ser fortament negatiu"
+    assert len(semi_combos) == 2
+    signatures = [combo_engine._get_combo_sig(c["legs"]) for c in semi_combos]
+    assert signatures[0] != signatures[1]
+    assert signatures == [combo_engine._get_combo_sig(c["legs"]) for c in other_semi]
+    assert [c["combined_prob_exact"] for c in semi_combos] == sorted(
+        [c["combined_prob_exact"] for c in semi_combos], reverse=True
+    )
+    assert semi_combos[0]["combined_odd"] == pytest.approx(9.52)
+    assert semi_combos[0]["combined_prob_exact"] == pytest.approx(0.395 * 0.37)
 
 

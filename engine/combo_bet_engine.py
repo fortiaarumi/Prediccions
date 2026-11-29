@@ -182,11 +182,21 @@ class ComboBetEngine:
                 unique_legs.append(leg)
         legs = unique_legs
 
-        odds_list = [float(leg["bookie_odd"]) for leg in legs]
-        probs_list = [float(leg["model_prob"]) for leg in legs]
+        # Una selecció void es liquida a quota 1.00: no canvia la quota efectiva
+        # ni el producte de probabilitat de les seleccions que continuen actives.
+        active_legs = [leg for leg in legs if not self._is_void_selection(leg)]
+        odds_list = [float(leg["bookie_odd"]) for leg in active_legs]
+        probs_list = [float(leg["model_prob"]) for leg in active_legs]
 
         combined_odd = self.calculate_combined_odds(odds_list)
-        p_dec = self.calculate_combined_probability(probs_list)
+        # Si totes les seleccions són void, el retorn és la quota 1.00 de manera
+        # determinista: el producte buit de les seleccions actives és 1.
+        p_dec = self.calculate_combined_probability(probs_list) if active_legs else 1.0
+        match_keys = [self._get_match_canonical_key(leg) for leg in active_legs]
+        independent_matches = len(match_keys) == len(set(match_keys))
+        if not independent_matches:
+            # No multipliquem probabilitats del mateix partit: són dependents.
+            p_dec = 0.0
         combined_prob_pct = round(p_dec * 100.0, 1)
 
         fair_odd = round(1.0 / p_dec, 2) if p_dec > 0.0 else 999.0
@@ -194,7 +204,7 @@ class ComboBetEngine:
         # Càlcul informatiu d'EV (només descriptiu, no per a optimitzar)
         expected_payout = 1.0
         has_push = False
-        for leg in legs:
+        for leg in active_legs:
             p_w = float(leg.get("model_prob", 0.0)) / 100.0 if float(leg.get("model_prob", 0.0)) > 1.0 else float(leg.get("model_prob", 0.0))
             p_v = float(leg.get("push_prob", 0.0)) / 100.0 if float(leg.get("push_prob", 0.0)) > 1.0 else float(leg.get("push_prob", 0.0))
             q_i = float(leg.get("bookie_odd", 1.0))
@@ -207,15 +217,20 @@ class ComboBetEngine:
         else:
             ev_pct = round((p_dec * combined_odd - 1.0) * 100.0, 1)
 
-        booster_pct = self.calculate_winamax_booster(len(legs))
+        booster_pct = self.calculate_winamax_booster(len(active_legs))
         boosted_odd = round(combined_odd * (1.0 + booster_pct / 100.0), 2) if booster_pct > 0 else combined_odd
 
         return {
             "profile": profile_name,
             "legs": legs,
-            "legs_count": len(legs),
+            "legs_count": len(active_legs),
             "combined_odd": combined_odd,
             "combined_prob_pct": combined_prob_pct,
+            "combined_prob_exact": p_dec,
+            "joint_probability_source": (
+                "all_selections_void" if not active_legs else
+                ("independent_distinct_matches" if independent_matches else "unavailable_same_match_dependency")
+            ),
             "fair_odd": fair_odd,
             "ev_pct": ev_pct,
             "is_value": ev_pct > 0,
@@ -227,12 +242,35 @@ class ComboBetEngine:
 
     calculate_combo_stats = calculate_combo_summary
 
+    @staticmethod
+    def _is_void_selection(leg: Dict[str, Any]) -> bool:
+        status = str(leg.get("status") or leg.get("settlement_status") or "").strip().upper()
+        return (
+            leg.get("is_void") is True
+            or leg.get("void") is True
+            or leg.get("cancelled") is True
+            or leg.get("canceled") is True
+            or status in {"VOID", "CANCELLED", "CANCELED", "ANNULLED", "ANUL·LAT"}
+        )
+
+    def _is_unavailable_candidate(self, leg: Dict[str, Any]) -> bool:
+        status = str(leg.get("status") or leg.get("settlement_status") or "").strip().upper()
+        return (
+            self._is_void_selection(leg)
+            or status in {"WON", "LOST", "SETTLED", "FINISHED", "ABANDONED", "POSTPONED", "SUSPENDED"}
+            or leg.get("provenance") == "UNVERIFIED_ODDS"
+            or leg.get("unverified") is True
+            or leg.get("is_verified") is False
+            or leg.get("market_format") == "ASIAN_2WAY"
+            or float(leg.get("push_prob") or 0.0) > 0.0
+        )
+
     def _get_leg_key(self, leg: Dict[str, Any]) -> str:
-        """Identificador únic normalitzat d'una selecció exacta (matchup + categoria + mercat)."""
-        matchup = (leg.get("matchup") or "").strip().lower()
+        """Clau d'una selecció exacta, incloent-hi la identitat del partit."""
+        match_key = self._get_match_canonical_key(leg)
         name = (leg.get("name") or leg.get("selection_name") or "").strip().lower()
         cat = (leg.get("category") or "").strip().lower()
-        return f"{matchup}::{cat}::{name}"
+        return f"{match_key}::{cat}::{name}"
 
     def _normalize_team_token(self, name: Any) -> Optional[str]:
         """Normalitza el nom o ID d'un equip al seu codi canònic unívoc."""
@@ -273,7 +311,7 @@ class ComboBetEngine:
     def _extract_match_identity(self, item: Dict[str, Any]) -> Dict[str, Any]:
         """Extreu la identitat unívoca d'un partit."""
         explicit_ids = set()
-        raw_mid = item.get("match_id") or item.get("id") or item.get("event_id")
+        raw_mid = item.get("match_id") or item.get("event_id") or item.get("id")
         if raw_mid is not None and str(raw_mid).strip() not in ("", "0", "-1", "none", "null", "partit", "partit sense nom"):
             mid_str = str(raw_mid).strip().lower()
             explicit_ids.add(mid_str)
@@ -302,9 +340,15 @@ class ComboBetEngine:
         raw_date = item.get("date_time") or item.get("match_date") or item.get("date")
         date_str = None
         if raw_date:
-            m_d = re.search(r'(\d{4}-\d{2}-\d{2})', str(raw_date))
+            raw_date_str = str(raw_date)
+            m_d = re.search(r'(\d{4}-\d{2}-\d{2})', raw_date_str)
             if m_d:
                 date_str = m_d.group(1)
+            else:
+                m_d = re.search(r'(\d{1,2})[./](\d{1,2})[./](\d{4})', raw_date_str)
+                if m_d:
+                    day, month, year = m_d.groups()
+                    date_str = f"{year}-{month.zfill(2)}-{day.zfill(2)}"
 
         has_sufficient = bool(explicit_ids) or bool(h_token and a_token) or bool(matchup and matchup.lower() not in ("partit", "partit sense nom"))
         canonical_pair = (h_token, a_token) if (h_token and a_token) else None
@@ -355,10 +399,15 @@ class ComboBetEngine:
     def _get_match_canonical_key(self, m: Dict[str, Any]) -> str:
         """Retorna una clau canònica del partit."""
         ident = self._extract_match_identity(m)
+        explicit_match_id = m.get("match_id") or m.get("event_id")
+        if explicit_match_id is not None and str(explicit_match_id).strip():
+            return f"id:{str(explicit_match_id).strip().lower()}"
         if ident["canonical_pair"]:
-            return f"{ident['home']}::{ident['away']}"
+            competition = ident.get("competition_id") or ""
+            date = ident.get("date") or ""
+            return f"match:{ident['home']}::{ident['away']}::{competition}::{date}"
         if ident["explicit_ids"]:
-            return sorted(list(ident["explicit_ids"]))[0]
+            return f"id:{sorted(ident['explicit_ids'])[0]}"
         return (m.get("matchup") or "partit_sense_nom").strip().lower()
 
     def has_logical_contradiction(self, legs: List[Dict[str, Any]]) -> bool:
@@ -456,6 +505,16 @@ class ComboBetEngine:
                     if tot <= o:
                         return True
 
+            if len(set(exact_scores)) > 1:
+                return True
+            for h, a in exact_scores:
+                exact_outcome = "1" if h > a else ("2" if h < a else "X")
+                if any(outcome != exact_outcome for outcome in outcomes_1x2):
+                    return True
+                allowed_double_chance = {"1X": {"1", "X"}, "X2": {"X", "2"}, "12": {"1", "2"}}
+                if any(exact_outcome not in allowed_double_chance[dc] for dc in double_chances):
+                    return True
+
             for o in over_lines:
                 for u in under_lines:
                     if o >= u:
@@ -506,13 +565,11 @@ class ComboBetEngine:
             return False
 
         for l in legs:
-            if l.get("provenance") == "UNVERIFIED_ODDS" or l.get("unverified") is True or l.get("is_verified") is False:
+            if self._is_unavailable_candidate(l):
                 return False
             if l.get("category") == "Córners":
                 if l.get("market_type") == "EXACT" or "exact" in str(l.get("name", "") or l.get("selection_name", "")).lower():
                     return False
-            if l.get("market_format") == "ASIAN_2WAY" or (l.get("push_prob", 0) > 0):
-                return False
 
         return True
 
@@ -535,15 +592,16 @@ class ComboBetEngine:
                 continue
             seen_matches.add(m_key)
 
-            matchup = p.get("matchup")
-            if not matchup:
-                h_name = p.get("home_team", {}).get("name") if isinstance(p.get("home_team"), dict) else str(p.get("home_team") or p.get("home") or "Local")
-                a_name = p.get("away_team", {}).get("name") if isinstance(p.get("away_team"), dict) else str(p.get("away_team") or p.get("away") or "Visitant")
+            matchup = str(p.get("matchup") or "").strip()
+            parts = matchup.split(" vs ", 1)
+            if len(parts) != 2 or matchup.lower() in ("partit", "partit sense nom"):
+                home = p.get("home_team") or p.get("home_name") or p.get("home") or "Local"
+                away = p.get("away_team") or p.get("away_name") or p.get("away") or "Visitant"
+                h_name = str(home.get("name") or home.get("short_name") or "Local") if isinstance(home, dict) else str(home)
+                a_name = str(away.get("name") or away.get("short_name") or "Visitant") if isinstance(away, dict) else str(away)
                 matchup = f"{h_name} vs {a_name}"
             else:
-                parts = matchup.split(" vs ", 1)
-                h_name = parts[0] if len(parts) == 2 else "Local"
-                a_name = parts[1] if len(parts) == 2 else "Visitant"
+                h_name, a_name = parts
 
             comp_id = p.get("competition_id", "")
             date_str = p.get("date", "Pendent")
@@ -567,37 +625,54 @@ class ComboBetEngine:
                 for m in single_markets:
                     odd = float(m.get("bookie_odd") or 0.0)
                     prob = float(m.get("model_prob") or 0.0)
-                    if m.get("provenance") == "UNVERIFIED_ODDS" or m.get("unverified") is True or m.get("is_verified") is False:
+                    if self._is_unavailable_candidate(m):
                         continue
                     if m.get("category") == "Córners" and (m.get("market_type") == "EXACT" or "exact" in str(m.get("name", "")).lower()):
                         continue
-                    if m.get("market_format") == "ASIAN_2WAY" or (m.get("push_prob", 0) > 0):
+                    if odd <= 1.01 or prob <= 0:
                         continue
-                    if odd > 1.01 and prob > 0:
-                        name_k = (m.get("name") or m.get("selection_name") or "").strip().lower()
-                        if name_k in seen_leg_names:
+
+                    source = str(m.get("bookie") or m.get("provenance") or "").strip().upper()
+                    winamax_odd = m.get("bookie_odd_winamax")
+                    if source and "WINAMAX" not in source:
+                        continue
+                    if not source and winamax_odd is None:
+                        # Una quota genèrica sense procedència no és una quota
+                        # Winamax verificable i no pot entrar al pipeline.
+                        continue
+                    if winamax_odd is not None:
+                        odd = float(winamax_odd)
+                        if odd <= 1.01:
                             continue
-                        seen_leg_names.add(name_k)
-                        item = dict(m)
-                        item["matchup"] = matchup
-                        item["competition_id"] = comp_id
-                        item["date"] = date_str
-                        item["url"] = match_url
-                        item["match_id"] = match_id
-                        item["bookie"] = m.get("bookie") or ("Winamax" if m.get("bookie_odd_winamax") else ("Bet365" if m.get("bookie_odd_bet365") else "Winamax"))
-                        item["provenance"] = m.get("provenance") or ("WINAMAX" if item["bookie"] == "Winamax" else "BET365")
-                        item["is_verified"] = True
-                        valid_markets.append(item)
+
+                    name_k = (m.get("name") or m.get("selection_name") or "").strip().lower()
+                    if name_k in seen_leg_names:
+                        continue
+                    seen_leg_names.add(name_k)
+                    item = dict(m)
+                    item["bookie_odd"] = odd
+                    item["matchup"] = matchup
+                    item["competition_id"] = comp_id
+                    item["date"] = date_str
+                    item["url"] = match_url
+                    item["match_id"] = match_id
+                    item["bookie"] = "Winamax"
+                    item["provenance"] = "WINAMAX"
+                    item["is_verified"] = True
+                    valid_markets.append(item)
 
             # B) Si no tenia single_markets preparats, extreure directament de les quotes oficials del partit
             if not valid_markets:
-                w_odds = p.get("odds_winamax") or p.get("odds") or {}
+                generic_odds_source = str(p.get("odds_source") or p.get("bookie") or p.get("provenance") or "").upper()
+                generic_odds_are_winamax = "WINAMAX" in generic_odds_source
+                w_odds = p.get("odds_winamax") or (p.get("odds") if generic_odds_are_winamax else {}) or {}
 
                 # 1X2
-                o_1x2 = p.get("odds_1x2_winamax") or w_odds.get("1X2") or p.get("odds_1x2") or {}
-                p1 = float(p.get("prob_1") or (raw_pred.get("goals", {}).get("prob_1X2", {}).get("1") or 0.0))
-                px = float(p.get("prob_x") or (raw_pred.get("goals", {}).get("prob_1X2", {}).get("X") or 0.0))
-                p2 = float(p.get("prob_2") or (raw_pred.get("goals", {}).get("prob_1X2", {}).get("2") or 0.0))
+                o_1x2 = p.get("odds_1x2_winamax") or w_odds.get("1X2") or (p.get("odds_1x2") if generic_odds_are_winamax else {}) or {}
+                goals_pred = p.get("goals") or raw_pred.get("goals", {})
+                p1 = float(p.get("prob_1") or goals_pred.get("prob_1X2", {}).get("1") or 0.0)
+                px = float(p.get("prob_x") or goals_pred.get("prob_1X2", {}).get("X") or 0.0)
+                p2 = float(p.get("prob_2") or goals_pred.get("prob_1X2", {}).get("2") or 0.0)
 
                 if o_1x2.get("1") and float(o_1x2["1"]) > 1.01 and p1 > 0:
                     valid_markets.append({"name": f"1 - Victòria {h_name}", "category": "1X2", "bookie_odd": float(o_1x2["1"]), "model_prob": p1, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
@@ -607,7 +682,7 @@ class ComboBetEngine:
                     valid_markets.append({"name": f"2 - Victòria {a_name}", "category": "1X2", "bookie_odd": float(o_1x2["2"]), "model_prob": p2, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
                 # Doble Oportunitat
-                o_dc = p.get("odds_dc_winamax") or w_odds.get("double_chance") or {}
+                o_dc = p.get("odds_dc_winamax") or w_odds.get("double_chance") or (p.get("odds_dc") if generic_odds_are_winamax else {}) or {}
                 if o_dc.get("1X") and float(o_dc["1X"]) > 1.01 and (p1 + px) > 0:
                     valid_markets.append({"name": f"1X - {h_name} o Empat", "category": "Doble Oportunitat", "bookie_odd": float(o_dc["1X"]), "model_prob": round(p1 + px, 1), "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
                 if o_dc.get("X2") and float(o_dc["X2"]) > 1.01 and (p2 + px) > 0:
@@ -616,7 +691,7 @@ class ComboBetEngine:
                     valid_markets.append({"name": f"12 - {h_name} o {a_name}", "category": "Doble Oportunitat", "bookie_odd": float(o_dc["12"]), "model_prob": round(p1 + p2, 1), "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
                 # Gols Over / Under 2.5
-                o_ou = p.get("odds_ou25_winamax") or w_odds.get("over_under_2_5") or (w_odds.get("goals") or {})
+                o_ou = p.get("odds_ou25_winamax") or w_odds.get("over_under_2_5") or (w_odds.get("goals") or {}) or (p.get("odds_ou25") if generic_odds_are_winamax else {}) or {}
                 p_o25 = float(p.get("prob_over_25") or (raw_pred.get("goals", {}).get("over_under", {}).get("over_2_5") or 0.0))
                 p_u25 = float(p.get("prob_under_25") or (raw_pred.get("goals", {}).get("over_under", {}).get("under_2_5") or 0.0))
                 o25_odd = o_ou.get("over") or o_ou.get("Over 2.5")
@@ -627,7 +702,7 @@ class ComboBetEngine:
                     valid_markets.append({"name": "Menys de 2.5 Gols (Under 2.5)", "category": "Gols", "bookie_odd": float(u25_odd), "model_prob": p_u25, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
                 # BTTS
-                o_btts = p.get("odds_btts_winamax") or w_odds.get("btts") or {}
+                o_btts = p.get("odds_btts_winamax") or w_odds.get("btts") or (p.get("odds_btts") if generic_odds_are_winamax else {}) or {}
                 p_by = float(p.get("prob_btts_yes") or (raw_pred.get("goals", {}).get("btts", {}).get("yes") or 0.0))
                 p_bn = float(p.get("prob_btts_no") or (raw_pred.get("goals", {}).get("btts", {}).get("no") or 0.0))
                 b_y_odd = o_btts.get("yes") or o_btts.get("Sí") or o_btts.get("si")
@@ -638,6 +713,9 @@ class ComboBetEngine:
                     valid_markets.append({"name": "Ambdós Equips Marquen (BTTS No)", "category": "BTTS", "bookie_odd": float(b_n_odd), "model_prob": p_bn, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
             if valid_markets:
+                for market in valid_markets:
+                    market.setdefault("home_team_id", p.get("home_team_id"))
+                    market.setdefault("away_team_id", p.get("away_team_id"))
                 match_markets.append({
                     "matchup": matchup,
                     "competition_id": comp_id,
@@ -657,32 +735,6 @@ class ComboBetEngine:
         mms = self._extract_all_match_markets([match])
         return mms[0]["markets"] if mms else []
 
-    def _filter_pareto_frontier(self, markets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """
-        Filtra seleccions estrictament dominades per a un mateix partit.
-        Una selecció A domina estrictament B si p(A) >= p(B) i q(A) >= q(B)
-        (amb almenys una desigualtat estricta).
-        """
-        if not markets or len(markets) <= 1:
-            return markets
-
-        pareto = []
-        for m in markets:
-            p_m = float(m.get("model_prob", 0.0))
-            q_m = float(m.get("bookie_odd", 0.0))
-            dominated = False
-            for other in markets:
-                if other is m:
-                    continue
-                p_o = float(other.get("model_prob", 0.0))
-                q_o = float(other.get("bookie_odd", 0.0))
-                if p_o >= p_m and q_o >= q_m and (p_o > p_m or q_o > q_m):
-                    dominated = True
-                    break
-            if not dominated:
-                pareto.append(m)
-        return pareto
-
     def find_optimal_category_pair(
         self,
         match_markets: List[Dict[str, Any]],
@@ -693,23 +745,21 @@ class ComboBetEngine:
         cat_code: str,
         recommended_stake: float,
         min_legs: int = 2,
-        max_legs: int = 8,
+        max_legs: Optional[int] = None,
         is_multi: bool = False,
         require_positive_ev: bool = False,
         forbidden_exact: Optional[Set[str]] = None
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
-        OPTIMITZADOR MATEMÀTIC EXACTE PER MÀXIMA PROBABILITAT D'ENCERT.
+        Cerca de la màxima probabilitat conjunta dins del conjunt de candidats.
 
-        Resol de forma garantida:
-            max P_model(C)  subjecte a  q_min <= Q(C) <= q_max
-            on P_model(C) = prod(p_i),  Q(C) = round(prod(q_i), 2)
-            amb màxim 1 selecció per partit.
+        Compara exhaustivament totes les combinacions de fins a max_legs partits
+        i mercats candidats. Si max_legs és None, el límit es dedueix del producte
+        de les quotes mínimes; la independència s'assumeix entre partits diferents.
 
         Troba:
-        - C1: L'òptim global que maximitza P_model(C).
-        - C2: La millor alternativa diferent admissible en P_model(C),
-              sense cap ponderació de ROI, EV ni preferència de quota.
+        Retorna les dues millors signatures diferents per P_model(C), sense
+        ponderar EV, ROI, benefici potencial ni diversitat de lligues.
         """
         forbidden_exact = forbidden_exact or set()
 
@@ -724,33 +774,43 @@ class ComboBetEngine:
                 prob = float(m.get("model_prob", 0.0))
                 p_dec = prob / 100.0 if prob > 1.0 else prob
 
-                if self._get_leg_key(m) in forbidden_exact:
+                if self._get_leg_key(m) in forbidden_exact or self._is_unavailable_candidate(m):
                     continue
+                # require_positive_ev es conserva per compatibilitat amb callers antics;
+                # l'EV no filtra candidats perquè l'objectiu és només P conjunta.
+                source = str(m.get("bookie") or m.get("provenance") or "").strip().upper()
+                winamax_odd = m.get("bookie_odd_winamax")
+                if source and "WINAMAX" not in source:
+                    continue
+                if not source and winamax_odd is None:
+                    continue
+                if winamax_odd is not None:
+                    odd = float(winamax_odd)
                 if odd < 1.01 or odd > q_max or p_dec <= 0.0 or p_dec > 1.0:
-                    continue
-                if require_positive_ev and (p_dec * odd < 1.0):
                     continue
 
                 item = dict(m)
                 item["odd"] = odd
                 item["p_dec"] = p_dec
                 item["match_id"] = m_id
+                item["bookie"] = "Winamax"
+                item["provenance"] = "WINAMAX"
                 item["leg_key"] = self._get_leg_key(item)
                 valid_mkts.append(item)
 
             if valid_mkts:
-                # Filtrar front de Pareto dins del partit per màxima eficiència
-                pareto_mkts = self._filter_pareto_frontier(valid_mkts)
-                pareto_mkts.sort(key=lambda x: x["p_dec"], reverse=True)
+                # No descartem cap mercat per Pareto: una quota més alta pot fer
+                # inviable la quota final, encara que la seva probabilitat sigui major.
+                valid_mkts.sort(key=lambda x: x["p_dec"], reverse=True)
                 cleaned_matches.append({
                     "match": mm,
                     "match_id": m_id,
                     "canonical_key": m_key,
-                    "markets": pareto_mkts,
-                    "min_odd": min(x["odd"] for x in pareto_mkts),
-                    "max_odd": max(x["odd"] for x in pareto_mkts),
-                    "max_prob": max(x["p_dec"] for x in pareto_mkts),
-                    "min_prob": min(x["p_dec"] for x in pareto_mkts)
+                    "markets": valid_mkts,
+                    "min_odd": min(x["odd"] for x in valid_mkts),
+                    "max_odd": max(x["odd"] for x in valid_mkts),
+                    "max_prob": max(x["p_dec"] for x in valid_mkts),
+                    "min_prob": min(x["p_dec"] for x in valid_mkts)
                 })
 
         num_matches = len(cleaned_matches)
@@ -764,30 +824,42 @@ class ComboBetEngine:
             empty_2["recommended_stake"] = recommended_stake
             return empty_1, empty_2
 
-        # 2. Ordenar partits per major probabilitat disponible per prioritzar branques òptimes
+        if max_legs is None:
+            cheapest_per_match = sorted(mc["min_odd"] for mc in cleaned_matches)
+            min_product = 1.0
+            feasible_max_legs = 0
+            for odd in cheapest_per_match:
+                if round(min_product * odd, 2) > q_max:
+                    break
+                min_product *= odd
+                feasible_max_legs += 1
+            max_legs = min(num_matches, feasible_max_legs)
+        else:
+            max_legs = min(num_matches, max_legs)
+
+        if max_legs < min_legs:
+            empty_1 = self.calculate_combo_summary([], profile_p1)
+            empty_2 = self.calculate_combo_summary([], profile_p2)
+            for empty in (empty_1, empty_2):
+                empty["category_code"] = cat_code
+                empty["recommended_stake"] = recommended_stake
+            return empty_1, empty_2
+
+        # Ordenem per prioritzar les alternatives més probables en la cerca.
         cleaned_matches.sort(key=lambda x: x["max_prob"], reverse=True)
+        top_candidates: List[Dict[str, Any]] = []
 
-        best_c1: Optional[Dict[str, Any]] = None
-        best_c2: Optional[Dict[str, Any]] = None
-        p1_star = -1.0
-        p2_star = -1.0
-
-        def is_distinct(sig_a: frozenset, sig_b: frozenset) -> bool:
-            """C2 ha de ser un conjunt de seleccions diferent (no idèntic ni subconjunt directe)."""
-            return (sig_a != sig_b and 
-                    not sig_a.issubset(sig_b) and 
-                    not sig_b.issubset(sig_a))
+        def consider_candidate(candidate: Dict[str, Any]) -> None:
+            if any(existing["sig"] == candidate["sig"] for existing in top_candidates):
+                return
+            top_candidates.append(candidate)
+            top_candidates.sort(key=lambda item: (-item["p_dec"], tuple(sorted(item["sig"]))))
+            del top_candidates[2:]
 
         # 3. Exploració per nombre de partits k
-        actual_max_legs = min(num_matches, max_legs)
+        actual_max_legs = max_legs
         for k in range(min_legs, actual_max_legs + 1):
             for match_combo in itertools.combinations(cleaned_matches, k):
-                # Validar diversitat multi-lliga si s'escau
-                if is_multi:
-                    comps = {mc["match"].get("competition_id") for mc in match_combo if mc["match"].get("competition_id")}
-                    if len(comps) < 2 and len(set(m["match"].get("competition_id") for m in cleaned_matches if m["match"].get("competition_id"))) >= 2:
-                        continue
-
                 # Poda de quota per a aquest subconjunt de k partits
                 combo_min_q = 1.0
                 combo_max_q = 1.0
@@ -800,12 +872,12 @@ class ComboBetEngine:
                 if round(combo_max_q, 2) < q_min or round(combo_min_q, 2) > q_max:
                     continue
 
-                threshold = p2_star if (best_c1 is not None and best_c2 is not None) else -1.0
-                if threshold > 0 and combo_max_p <= threshold:
+                threshold = top_candidates[1]["p_dec"] if len(top_candidates) > 1 else -1.0
+                if threshold > 0 and combo_max_p + 1e-15 < threshold:
                     continue
 
-                # k petit (2 o 3): producte directe
-                # k >= 4: meet-in-the-middle per garantir temps d'execució < 50ms
+                # k petit (2 o 3): producte directe.
+                # k >= 4: meet-in-the-middle sense truncar estats candidats.
                 if k <= 3:
                     cand_lists = [mc["markets"] for mc in match_combo]
                     for choice in itertools.product(*cand_lists):
@@ -832,16 +904,7 @@ class ComboBetEngine:
                             # Desempat determinista que NO depèn de criteris econòmics
                             tie_breaker = tuple(sorted(sig))
 
-                            if best_c1 is None or cand["p_dec"] > p1_star or (cand["p_dec"] == p1_star and tie_breaker < tuple(sorted(best_c1["sig"]))):
-                                if best_c1 is not None and is_distinct(sig, best_c1["sig"]):
-                                    best_c2 = best_c1
-                                    p2_star = best_c1["p_dec"]
-                                best_c1 = cand
-                                p1_star = cand["p_dec"]
-                            elif is_distinct(sig, best_c1["sig"]):
-                                if best_c2 is None or cand["p_dec"] > p2_star or (cand["p_dec"] == p2_star and tie_breaker < tuple(sorted(best_c2["sig"]))):
-                                    best_c2 = cand
-                                    p2_star = cand["p_dec"]
+                            consider_candidate(cand)
                 else:
                     mid = k // 2
                     left_matches = match_combo[:mid]
@@ -869,12 +932,14 @@ class ComboBetEngine:
                             q_l *= leg["odd"]
                             p_l *= leg["p_dec"]
 
-                        thresh = p2_star if (best_c1 is not None and best_c2 is not None) else -1.0
-                        if thresh > 0 and p_l <= thresh:
+                        thresh = top_candidates[1]["p_dec"] if len(top_candidates) > 1 else -1.0
+                        if thresh > 0 and p_l + 1e-15 < thresh:
                             continue
 
-                        target_min_qr = (q_min - 0.005) / q_l
-                        target_max_qr = (q_max + 0.005) / q_l
+                        # Una tolerància només amplia la finestra d'índexs; la
+                        # quota arrodonida es valida després amb els límits exactes.
+                        target_min_qr = (q_min - 0.005 - 1e-12) / q_l
+                        target_max_qr = (q_max + 0.005 + 1e-12) / q_l
 
                         idx_start = bisect.bisect_left(right_qs, target_min_qr)
                         idx_end = bisect.bisect_right(right_qs, target_max_qr)
@@ -897,17 +962,10 @@ class ComboBetEngine:
                                 }
                                 tie_breaker = tuple(sorted(sig))
 
-                                if best_c1 is None or cand["p_dec"] > p1_star or (cand["p_dec"] == p1_star and tie_breaker < tuple(sorted(best_c1["sig"]))):
-                                    if best_c1 is not None and is_distinct(sig, best_c1["sig"]):
-                                        best_c2 = best_c1
-                                        p2_star = best_c1["p_dec"]
-                                    best_c1 = cand
-                                    p1_star = cand["p_dec"]
-                                elif is_distinct(sig, best_c1["sig"]):
-                                    if best_c2 is None or cand["p_dec"] > p2_star or (cand["p_dec"] == p2_star and tie_breaker < tuple(sorted(best_c2["sig"]))):
-                                        best_c2 = cand
-                                        p2_star = cand["p_dec"]
+                                consider_candidate(cand)
 
+        best_c1 = top_candidates[0] if top_candidates else None
+        best_c2 = top_candidates[1] if len(top_candidates) > 1 else None
         c1_legs = best_c1["legs"] if best_c1 else []
         c2_legs = best_c2["legs"] if best_c2 else []
 
@@ -943,7 +1001,6 @@ class ComboBetEngine:
             cat_code="SAFE",
             recommended_stake=25.0,
             min_legs=2,
-            max_legs=4,
             is_multi=is_multi,
             require_positive_ev=require_positive_ev,
             forbidden_exact=forbidden_exact
@@ -971,7 +1028,6 @@ class ComboBetEngine:
             cat_code="SEMI",
             recommended_stake=10.0,
             min_legs=2,
-            max_legs=6,
             is_multi=is_multi,
             require_positive_ev=require_positive_ev,
             forbidden_exact=forbidden_exact
@@ -999,7 +1055,6 @@ class ComboBetEngine:
             cat_code="RISKY",
             recommended_stake=5.0,
             min_legs=2,
-            max_legs=8,
             is_multi=is_multi,
             require_positive_ev=require_positive_ev,
             forbidden_exact=forbidden_exact
@@ -1041,7 +1096,12 @@ class ComboBetEngine:
             return {
                 "safe": [], "semi": [], "risky": [],
                 "safe_combo": self.calculate_combo_summary([], "Combinada Segura"),
-                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada")
+                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada"),
+                "unavailable_reasons": {
+                    "SAFE": "Calen quotes Winamax vàlides de com a mínim dos partits diferents.",
+                    "SEMI": "Calen quotes Winamax vàlides de com a mínim dos partits diferents.",
+                    "RISKY": "Calen quotes Winamax vàlides de com a mínim dos partits diferents."
+                }
             }
 
         mms = self._extract_all_match_markets(matches)
@@ -1049,7 +1109,12 @@ class ComboBetEngine:
             return {
                 "safe": [], "semi": [], "risky": [],
                 "safe_combo": self.calculate_combo_summary([], "Combinada Segura"),
-                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada")
+                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada"),
+                "unavailable_reasons": {
+                    "SAFE": "No hi ha quotes Winamax vàlides per a dos partits diferents.",
+                    "SEMI": "No hi ha quotes Winamax vàlides per a dos partits diferents.",
+                    "RISKY": "No hi ha quotes Winamax vàlides per a dos partits diferents."
+                }
             }
 
         # 1. SAFE (2.00 - 3.00)
@@ -1065,17 +1130,32 @@ class ComboBetEngine:
         semi_list = [c for c in [semi_1, semi_2] if c.get("legs")]
         risky_list = [c for c in [risky_1, risky_2] if c.get("legs")]
 
-        # Assegurar ordenació estricta descendent per probabilitat conjunta
-        safe_list.sort(key=lambda x: x["combined_prob_pct"], reverse=True)
-        semi_list.sort(key=lambda x: x["combined_prob_pct"], reverse=True)
-        risky_list.sort(key=lambda x: x["combined_prob_pct"], reverse=True)
+        # Ordenar per la probabilitat decimal sense arrodoniments de presentació.
+        safe_list.sort(key=lambda x: x.get("combined_prob_exact", 0.0), reverse=True)
+        semi_list.sort(key=lambda x: x.get("combined_prob_exact", 0.0), reverse=True)
+        risky_list.sort(key=lambda x: x.get("combined_prob_exact", 0.0), reverse=True)
+
+        unavailable_reasons = {}
+        for code, combos in (("SAFE", safe_list), ("SEMI", semi_list), ("RISKY", risky_list)):
+            if len(combos) < 2:
+                unavailable_reasons[code] = (
+                    f"Només s'han trobat {len(combos)} de 2 combinades diferents dins de l'interval de quota, "
+                    "amb quotes Winamax verificades i una selecció com a màxim per partit."
+                )
 
         return {
             "safe": safe_list,
             "semi": semi_list,
             "risky": risky_list,
             "safe_combo": safe_list[0] if safe_list else safe_1,
-            "risky_combo": risky_list[0] if risky_list else risky_1
+            "risky_combo": risky_list[0] if risky_list else risky_1,
+            "unavailable_reasons": unavailable_reasons,
+            "optimization": {
+                "method": "exhaustive_distinct_match_combinations",
+                "objective": "joint_model_probability",
+                "joint_probability_assumption": "independence_between_distinct_matches",
+                "global_optimum_within_candidates": True
+            }
         }
 
     def generate_few_matches_combos_suite(
@@ -1108,7 +1188,12 @@ class ComboBetEngine:
                 "matches_count": 0,
                 "league_note": "Sense partits programats per a avui a cap de les 7 lligues analitzades.",
                 "safe": [], "semi": [], "risky": [],
-                "safe_combo": {}, "risky_combo": {}
+                "safe_combo": {}, "risky_combo": {},
+                "unavailable_reasons": {
+                    "SAFE": "No hi ha partits programats.",
+                    "SEMI": "No hi ha partits programats.",
+                    "RISKY": "No hi ha partits programats."
+                }
             }
 
         # Deduplicar per identitat canònica
@@ -1141,7 +1226,12 @@ class ComboBetEngine:
                 "league_note": f"Partit únic d'avui: {m_title} · No es poden generar combinades ordinàries amb menys de 2 partits diferents.",
                 "safe": [], "semi": [], "risky": [],
                 "safe_combo": self.calculate_combo_summary([], "Combinada Segura"),
-                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada")
+                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada"),
+                "unavailable_reasons": {
+                    "SAFE": "Calen dos partits diferents i només n'hi ha un.",
+                    "SEMI": "Calen dos partits diferents i només n'hi ha un.",
+                    "RISKY": "Calen dos partits diferents i només n'hi ha un."
+                }
             }
 
         is_multi = len(comps) > 1

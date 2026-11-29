@@ -13,6 +13,7 @@ def test_extract_single_match_markets_matchup():
         "home_team_id": "LEV",
         "away_team_id": "SEV",
         "matchup": "Partit",  # Broken matchup input
+        "odds_winamax": {"1X2": {"1": 2.50, "X": 3.20, "2": 3.10}},
         "goals": {
             "prob_1X2": {"1": 40.0, "X": 30.0, "2": 30.0},
             "prob_over_under_2_5": {"over_2_5": 50.0, "under_2_5": 50.0},
