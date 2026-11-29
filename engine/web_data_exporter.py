@@ -1943,18 +1943,8 @@ class WebDataExporter:
         - Si avui ja comença la jornada (today >= cluster_start_date) o force_regenerate:
           Genera les combinades amb quotes Winamax i les congela a la BD.
         """
-        if force_regenerate:
-            self.db.delete_combos_for_jornada(competition_id, jornada)
-            existing_combos = []
-        else:
-            existing_combos = self.db.get_combos_for_jornada(competition_id, jornada)
-
-        if existing_combos and len(existing_combos) < 6 and any((m.get("status") or (m.get("raw_pred") or {}).get("status")) != "FINISHED" for m in predicted_matches):
-            print(f"   🔄 Suite incompleta detectada ({len(existing_combos)}/6) per a {competition_id} J{jornada}. Regenerant les 6 combinades completes...")
-            self.db.delete_combos_for_jornada(competition_id, jornada)
-            existing_combos = []
-
-        if existing_combos and len(existing_combos) >= 6:
+        existing_combos = self.db.get_combos_for_jornada(competition_id, jornada)
+        if existing_combos:
             safe_list = []
             semi_list = []
             risky_list = []
@@ -2463,11 +2453,7 @@ class WebDataExporter:
                 continue
 
             # B) Comprovar si ja existeixen combinades congelades a la BD per a aquest dia
-            if force_regenerate and target_date == today_iso:
-                self.db.delete_daily_combos_for_date(target_date)
-                existing_daily = []
-            else:
-                existing_daily = self.db.get_daily_combos_for_date(target_date)
+            existing_daily = self.db.get_daily_combos_for_date(target_date)
 
             safe_list = []
             semi_list = []
@@ -2766,6 +2752,12 @@ class WebDataExporter:
                 "risky": [c for c in risky_list if c],
                 "unavailable_reasons": unavailable_reasons
             }
+
+        # Keep published historical snapshots after fixtures leave the calendar window.
+        for date, snapshot in previous_data.get("daily_combos", {}).get("by_date", {}).items():
+            if date < today_iso and date not in by_date and any(snapshot.get(k) for k in ("safe", "semi", "risky")):
+                by_date[date] = snapshot
+        sorted_dates = sorted(by_date)
 
         # 3. Preparar available_dates amb metadades riques
         available_dates_info = []
@@ -3382,7 +3374,12 @@ class WebDataExporter:
             "surebets": [],
             "near_arbs": [],
             "summary": {"total_surebets": 0, "total_near_arbs": 0},
-            "bookmakers_status": {},
+            "bookmakers_status": {
+                book: {"status": "pending", "last_attempt_status": "pending",
+                       "events_count": 0, "odds_count": 0, "query_start": None,
+                       "query_end": None, "http_captured_at": None}
+                for book in ("winamax", "bet365", "betway", "paf", "jokerbet", "williamhill", "betfair_sportsbook")
+            },
             "source": "supabase_surebet_monitor"
         }
 

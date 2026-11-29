@@ -143,7 +143,7 @@ class JornadaPredictor:
 
         # 3. Anàlisi i generació d'apostes combinades matemàtiques
         existing_combos = self.db.get_combos_for_jornada(comp_id, jornada)
-        if existing_combos and len(existing_combos) >= 2:
+        if existing_combos:
             print(f"\n[*] Preservant combinades congelades de {comp_id} J{jornada} ({len(existing_combos)} combinades registrades)...")
             safe_c_list = [c for c in existing_combos if "SAFE" in c.get("profile", "").upper()]
             semi_c_list = [c for c in existing_combos if "SEMI" in c.get("profile", "").upper()]
@@ -210,19 +210,22 @@ class JornadaPredictor:
         pdf_path = None
         if generate_pdf:
             print(f"\n[*] Maquetant i generant l'informe en PDF per a la Jornada {jornada} de {comp_name}...")
-            pdf_path = self.pdf_generator.generate_jornada_report(
-                jornada=jornada,
-                played_matches=played_matches,
-                predicted_matches=predicted_matches,
-                combo_bets=combo_bets,
-                competition_id=comp_id
-            )
+            try:
+                pdf_path = self.pdf_generator.generate_jornada_report(
+                    jornada=jornada,
+                    played_matches=played_matches,
+                    predicted_matches=predicted_matches,
+                    combo_bets=combo_bets,
+                    competition_id=comp_id
+                )
 
-            print("\n" + "=" * 75)
-            print(f"   [ÈXIT] INFORME DE LA JORNADA {jornada} ({comp_name}) GENERAT CORRECTAMENT!")
-            print(f"   📄 Fitxer PDF desat a:")
-            print(f"      {pdf_path.resolve()}")
-            print("=" * 75 + "\n")
+                print("\n" + "=" * 75)
+                print(f"   [ÈXIT] INFORME DE LA JORNADA {jornada} ({comp_name}) GENERAT CORRECTAMENT!")
+                print(f"   📄 Fitxer PDF desat a:")
+                print(f"      {pdf_path.resolve()}")
+                print("=" * 75 + "\n")
+            except Exception as exc:
+                print(f"[!] Informe PDF no disponible per a {comp_id} J{jornada}: {exc}")
 
         return {
             "competition_id": comp_id,

@@ -183,7 +183,7 @@ class WinamaxScraper:
     def save_cache(self, tid: str, state: Dict[str, Any], captured_at: Optional[str] = None) -> Path:
         """Desa la memòria cau amb l'embolcall oficial de metadades UTC."""
         cache_file = self.cache_dir / f"winamax_cache_tid_{tid}.json"
-        now_utc = captured_at or (match_data.get("captured_at") if match_data else None) or datetime.now(timezone.utc).isoformat()
+        now_utc = captured_at or datetime.now(timezone.utc).isoformat()
         metadata = {
             "source": "winamax",
             "tournament_id": str(tid),
@@ -598,10 +598,10 @@ class WinamaxScraper:
                     try:
                         res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20)
                     except subprocess.TimeoutExpired:
-                        print(f"   [!] Timeout (20s) consultant Winamax per a {tournament_id} ({base_tournament_url})")
+                        print(f"   [!] Timeout (20s) consultant Winamax per a {tid} ({base_tournament_url})")
                         res = None
                     except Exception as e:
-                        print(f"   [!] Error consultant Winamax per a {tournament_id}: {e}")
+                        print(f"   [!] Error consultant Winamax per a {tid}: {e}")
                         res = None
 
                     start = res.stdout.find('var PRELOADED_STATE = ') if (res and res.stdout) else -1
@@ -746,13 +746,13 @@ class WinamaxScraper:
                     # Comprovar primer memòria cau local de partit o fixture aïllada
                     match_cache_file = self.cache_dir / f"winamax_match_{target_mid}.json"
                     fixture_file = Path(__file__).parent.parent / "tests" / "fixtures" / f"winamax_match_{target_mid}.json"
-                    if match_cache_file.exists():
+                    if self.offline and match_cache_file.exists():
                         try:
                             with open(match_cache_file, "r", encoding="utf-8") as mf:
                                 match_state = json.load(mf)
                         except Exception:
                             pass
-                    elif fixture_file.exists():
+                    elif self.offline and fixture_file.exists():
                         try:
                             with open(fixture_file, "r", encoding="utf-8") as mf:
                                 match_state = json.load(mf)
@@ -764,10 +764,10 @@ class WinamaxScraper:
                         try:
                             res_m = subprocess.run(cmd_m, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20)
                         except subprocess.TimeoutExpired:
-                            print(f"   [!] Timeout (20s) consultant partit Winamax {match_id} ({match_url})")
+                            print(f"   [!] Timeout (20s) consultant partit Winamax {target_mid} ({match_url})")
                             res_m = None
                         except Exception as e:
-                            print(f"   [!] Error consultant partit Winamax {match_id}: {e}")
+                            print(f"   [!] Error consultant partit Winamax {target_mid}: {e}")
                             res_m = None
 
                         start_m = res_m.stdout.find('var PRELOADED_STATE = ') if (res_m and res_m.stdout) else -1

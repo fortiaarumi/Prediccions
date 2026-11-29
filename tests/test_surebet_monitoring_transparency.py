@@ -263,7 +263,9 @@ def test_canonical_pipeline_status_structure():
     status = get_canonical_pipeline_status()
     assert status["workflow_name"] == "Pipeline Diari Autònom de Prediccions"
     assert status["workflow_file"] == "daily_pipeline.yml"
-    assert status["status"] in ("COMPLETED", "FAILED", "PARTIAL", "RUNNING")
+    assert status["status"] in ("UNKNOWN", "COMPLETED", "FAILED", "PARTIAL", "RUNNING")
+    assert status["last_run_timestamp"] is None
+    assert status["last_success_timestamp"] is None
     assert "last_run_timestamp" in status
     assert "last_success_timestamp" in status
     assert "duration_seconds" in status

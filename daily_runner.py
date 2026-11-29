@@ -25,6 +25,7 @@ import io
 import json
 import re
 import subprocess
+import os
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -170,50 +171,50 @@ def get_canonical_pipeline_status(existing: Optional[Dict[str, Any]] = None) -> 
         "workflow_name": "Pipeline Diari Autònom de Prediccions",
         "workflow_file": "daily_pipeline.yml",
         "schedule": "08:23, 15:23 i 00:23 BCN (06:23, 13:23 i 22:23 UTC)",
-        "status": "COMPLETED",
-        "last_run_timestamp": "2026-10-25T12:05:07.729707+00:00",
-        "last_success_timestamp": "2026-10-25T12:05:07.729707+00:00",
-        "duration_seconds": 142.3,
-        "last_attempt_status": "COMPLETED",
-        "last_attempt_timestamp": "2026-10-25T12:05:07.729707+00:00",
+        "status": "UNKNOWN",
+        "last_run_timestamp": None,
+        "last_success_timestamp": None,
+        "duration_seconds": None,
+        "last_attempt_status": "UNKNOWN",
+        "last_attempt_timestamp": None,
         "last_error": None,
         "runner_env": "GitHub Actions (ubuntu-latest)",
         "tasks": {
             "results_and_scores": {
                 "name": "Resultats i marcadors (Flashscore)",
-                "status": "COMPLETED",
-                "last_success": "2026-10-25T12:03:10+00:00",
-                "details": "Jornades finalitzades comprovades i resultats ingerits per a 7 lligues."
+                "status": "UNKNOWN",
+                "last_success": None,
+                "details": "Encara no hi ha cap execució registrada."
             },
             "elo_and_stats": {
                 "name": "Elo ratings i estadístiques",
-                "status": "COMPLETED",
-                "last_success": "2026-10-25T12:03:25+00:00",
-                "details": "Recalculat Elo de 7 lligues i mètriques xG/targetes/córners."
+                "status": "UNKNOWN",
+                "last_success": None,
+                "details": "Encara no hi ha cap execució registrada."
             },
             "referee_designations": {
                 "name": "Designacions arbitrals (CTA / PGMOL)",
-                "status": "COMPLETED",
-                "last_success": "2026-10-25T12:03:45+00:00",
-                "details": "Àrbitres oficials actualitzats des de Flashscore."
+                "status": "UNKNOWN",
+                "last_success": None,
+                "details": "Encara no hi ha cap execució registrada."
             },
             "predictions": {
                 "name": "Prediccions Poisson GLM i Valor (+EV)",
-                "status": "COMPLETED",
-                "last_success": "2026-10-25T12:04:15+00:00",
-                "details": "Models Poisson GLM calculats i valor comparat amb quotes."
+                "status": "UNKNOWN",
+                "last_success": None,
+                "details": "Encara no hi ha cap execució registrada."
             },
             "combos": {
                 "name": "Combinades del dia i multi-lliga",
-                "status": "COMPLETED",
-                "last_success": "2026-10-25T12:04:50+00:00",
-                "details": "6 combinades oficials del dia i multi-lliga congelades."
+                "status": "UNKNOWN",
+                "last_success": None,
+                "details": "Encara no hi ha cap execució registrada."
             },
             "web_export": {
                 "name": "Exportació web (data.json)",
-                "status": "COMPLETED",
-                "last_success": "2026-10-25T12:05:05+00:00",
-                "details": "Sincronització de data.json completada amb èxit."
+                "status": "UNKNOWN",
+                "last_success": None,
+                "details": "Encara no hi ha cap execució registrada."
             }
         }
     }
@@ -258,6 +259,46 @@ def save_state(state: Dict[str, Any]):
     state["updated_at"] = datetime.now().isoformat()
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=2, ensure_ascii=False)
+
+
+def _sync_pipeline_status_to_export(pipeline_status: Dict[str, Any]) -> None:
+    """Actualitza només les metadades d'estat de data.json, sense recalcular dades."""
+    export_path = ROOT / "web" / "data" / "data.json"
+    if not export_path.exists():
+        return
+    try:
+        with export_path.open("r", encoding="utf-8") as f:
+            payload = json.load(f)
+        payload["pipeline_status"] = pipeline_status
+        payload.setdefault("metadata", {})["pipeline_status"] = pipeline_status
+        temp_path = export_path.with_suffix(export_path.suffix + ".tmp")
+        with temp_path.open("w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        os.replace(temp_path, export_path)
+    except Exception as exc:
+        print(f"[!] No s'ha pogut sincronitzar l'estat del pipeline amb data.json: {type(exc).__name__}")
+
+
+def _record_pipeline_failure(error: Exception) -> None:
+    """Deixa constància d'una fallada fatal sense mostrar secrets ni dades de la petició."""
+    state = load_state()
+    status = get_canonical_pipeline_status(state.get("pipeline_status"))
+    finished = datetime.now(timezone.utc)
+    finished_iso = finished.isoformat()
+    status.update({
+        "status": "FAILED",
+        "last_run_timestamp": finished_iso,
+        "last_attempt_status": "FAILED",
+        "last_attempt_timestamp": status.get("last_attempt_timestamp") or finished_iso,
+        "duration_seconds": None,
+        "last_error": f"Execució interrompuda ({type(error).__name__}).",
+    })
+    for task in status["tasks"].values():
+        if task.get("status") == "RUNNING":
+            task.update(status="FAILED", details="La tasca no s'ha pogut completar.")
+    state["pipeline_status"] = status
+    save_state(state)
+    _sync_pipeline_status_to_export(status)
 
 def get_upcoming_round_info(comp_id: str, db: DatabaseManager = None) -> Optional[Dict[str, Any]]:
     """
@@ -442,6 +483,8 @@ def get_upcoming_round_info(comp_id: str, db: DatabaseManager = None) -> Optiona
         return None
 
 def run_daily_autonomous_check(force: bool = False):
+    pipeline_started = datetime.now(timezone.utc)
+    pipeline_started_iso = pipeline_started.isoformat()
     print("\n" + "=" * 80)
     print(f"   🤖 EXECUTOR AUTÒNOM DIARI DE PREDICCIONS · {datetime.now().strftime('%d/%m/%Y %H:%M')}")
     print("=" * 80)
@@ -451,6 +494,23 @@ def run_daily_autonomous_check(force: bool = False):
     crawler = LiveCrawler(headless=True)
     tracker = ComboTracker(db=db)
     state = load_state()
+    pipeline_status = get_canonical_pipeline_status(state.get("pipeline_status"))
+    pipeline_status.update({
+        "status": "RUNNING",
+        "last_attempt_status": "RUNNING",
+        "last_attempt_timestamp": pipeline_started_iso,
+        "last_error": None,
+    })
+    for task in pipeline_status["tasks"].values():
+        task.update(status="RUNNING", details="Execució en curs.")
+    state["pipeline_status"] = pipeline_status
+    save_state(state)
+    pipeline_warnings: List[str] = []
+    result_errors = 0
+    prediction_errors = 0
+    referee_waiting = 0
+    daily_generated_count: Optional[int] = None
+    daily_unavailable_reasons: Dict[str, str] = {}
 
     now = datetime.now()
 
@@ -506,6 +566,20 @@ def run_daily_autonomous_check(force: bool = False):
                             state[comp]["last_scraped_jornada"] = j_cand
             except Exception as e:
                 print(f"   [!] Error comprovant {comp} J{j_cand}: {e}")
+                result_errors += 1
+
+    task_time = datetime.now(timezone.utc).isoformat()
+    phase_one_status = "PARTIAL" if result_errors else "COMPLETED"
+    phase_one_details = (
+        f"Resultats i Elo revisats per a {len(COMPETITIONS)} lligues; "
+        f"{len(all_newly_ingested_matches)} partits nous ingerits."
+    )
+    if result_errors:
+        pipeline_warnings.append(f"Resultats: {result_errors} comprovacions han fallat.")
+    for task_id in ("results_and_scores", "elo_and_stats"):
+        pipeline_status["tasks"][task_id].update(status=phase_one_status, details=phase_one_details)
+        if not result_errors:
+            pipeline_status["tasks"][task_id]["last_success"] = task_time
 
     # Avaluar combinades pendents amb els nous resultats
     print("[*] Avaluant combinades pendents amb els nous resultats...")
@@ -548,6 +622,22 @@ def run_daily_autonomous_check(force: bool = False):
             leagues_to_predict.append(comp)
         else:
             print(f"   • {comp} J{j}: ⏳ SALT DE GENERACIÓ: {reason}")
+            if "WAITING_FOR_REFEREES" in reason:
+                referee_waiting += 1
+
+    referee_status = "PARTIAL" if referee_waiting else "COMPLETED"
+    pipeline_status["tasks"]["referee_designations"].update(
+        status=referee_status,
+        details=(
+            f"Designacions comprovades per a {len(COMPETITIONS)} lligues; "
+            f"{referee_waiting} pendents de publicació oficial." if referee_waiting
+            else f"Designacions CTA/PGMOL comprovades per a {len(COMPETITIONS)} lligues."
+        ),
+    )
+    if not referee_waiting:
+        pipeline_status["tasks"]["referee_designations"]["last_success"] = datetime.now(timezone.utc).isoformat()
+    else:
+        pipeline_warnings.append(f"Àrbitres: {referee_waiting} lligues encara esperen designacions oficials.")
 
     # -----------------------------------------------------------------
     # FASE 3: GENERACIÓ DE PREDICCIONS I INFORMES
@@ -596,6 +686,21 @@ def run_daily_autonomous_check(force: bool = False):
                 state[comp]["last_predicted_date"] = now.strftime("%Y-%m-%d")
             except Exception as e:
                 print(f"   [!] Error predient {comp} J{j}: {e}")
+                prediction_errors += 1
+
+    prediction_status = "PARTIAL" if prediction_errors else "COMPLETED"
+    pipeline_status["tasks"]["predictions"].update(
+        status=prediction_status,
+        details=(
+            f"Prediccions processades per a {len(leagues_to_predict)} lligues; "
+            f"{prediction_errors} errors." if prediction_errors
+            else f"Prediccions processades per a {len(leagues_to_predict)} lligues amb les quotes disponibles."
+        ),
+    )
+    if not prediction_errors:
+        pipeline_status["tasks"]["predictions"]["last_success"] = datetime.now(timezone.utc).isoformat()
+    else:
+        pipeline_warnings.append(f"Prediccions: {prediction_errors} lligues han fallat.")
 
     # -----------------------------------------------------------------
     # FASE 4: COMBINADES DEL DIA (SUITE DE 6 COMBINADES DIÀRIES)
@@ -649,7 +754,7 @@ def run_daily_autonomous_check(force: bool = False):
 
     for comp_meta in COMPETITIONS_META:
         cid = comp_meta["id"]
-        if cid not in leagues_to_predict:
+        if not any(m.get('competition_id') == cid for m in all_today_matches):
             try:
                 pred_data = exporter.get_upcoming_predictions(cid)
                 for m in pred_data.get("matches", []):
@@ -676,6 +781,7 @@ def run_daily_autonomous_check(force: bool = False):
             print(f"   [*] Cercant fins a 6 combinades per a {today_iso} (quotes Winamax disponibles)...")
             db.delete_daily_combos_for_date(today_iso)
             daily_suite = combo_engine.generate_daily_combos_suite(today_matches)
+            daily_unavailable_reasons = dict(daily_suite.get("unavailable_reasons") or {})
             for idx, sc in enumerate(daily_suite.get("safe", []), 1):
                 if sc and sc.get("legs"):
                     db.save_daily_combo(today_iso, f"SAFE_{idx}", 25.0, sc)
@@ -689,6 +795,7 @@ def run_daily_autonomous_check(force: bool = False):
                     db.save_daily_combo(today_iso, f"RISKY_{idx}", 5.0, rc)
                     all_new_combos.append({"competition_id": "DAILY", "jornada": 0, "profile": f"RISKY_{idx}", "odd": rc.get("combined_odd", 1.0)})
             generated_count = sum(len(daily_suite.get(cat, [])) for cat in ("safe", "semi", "risky"))
+            daily_generated_count = generated_count
             print(f"   [+] Suite diària congelada: {generated_count}/6 combinades per a {today_iso}.")
             for category, reason in (daily_suite.get("unavailable_reasons") or {}).items():
                 print(f"       • {category}: {reason}")
@@ -698,7 +805,26 @@ def run_daily_autonomous_check(force: bool = False):
     # -----------------------------------------------------------------
     # FASE 5: EXPORTACIÓ PER A LA WEB I SECCIÓ DE NOVETATS (SEMPRE S'EXECUTA)
     # -----------------------------------------------------------------
+    saved_daily_combos = db.get_daily_combos_for_date(today_iso)
+    if daily_generated_count is None:
+        daily_generated_count = len(saved_daily_combos)
+    combo_status = "COMPLETED" if daily_generated_count >= 6 or not today_matches else "PARTIAL"
+    combo_details = f"Suite del dia: {daily_generated_count}/6 combinades; quotes únicament de Winamax."
+    if not today_matches:
+        combo_details = "No hi ha partits programats avui; no es genera cap combinada diària."
+        combo_status = "COMPLETED"
+    elif daily_generated_count < 6:
+        reasons = "; ".join(f"{category}: {reason}" for category, reason in daily_unavailable_reasons.items())
+        if not reasons:
+            reasons = "La base només conserva la suite parcial, sense la llista original de quotes candidates."
+        combo_details += " " + reasons
+        pipeline_warnings.append(f"Combinades diàries: {daily_generated_count}/6; {reasons}")
+    pipeline_status["tasks"]["combos"].update(status=combo_status, details=combo_details)
+    if combo_status == "COMPLETED":
+        pipeline_status["tasks"]["combos"]["last_success"] = datetime.now(timezone.utc).isoformat()
+
     print("\n[*] FASE 5: Actualitzant la secció de novetats i plataforma web a 'web/data/data.json'...")
+    export_succeeded = False
     try:
         from engine.web_data_exporter import WebDataExporter
         exporter = WebDataExporter(db=db)
@@ -706,13 +832,41 @@ def run_daily_autonomous_check(force: bool = False):
             ingested_matches=all_newly_ingested_matches,
             evaluated_combos=all_evaluated_combos,
             new_combos=all_new_combos,
-            force_combos=force
+            force_combos=False
         )
         print(f"   [+] Web actualitzada amb èxit: {exported_path}")
+        export_succeeded = True
     except Exception as e:
         print(f"   [!] Error actualitzant dades de la web: {e}")
+        pipeline_warnings.append(f"Exportació web: {type(e).__name__}.")
+
+    if not export_succeeded:
+        pipeline_status["tasks"]["web_export"].update(status="FAILED", details="No s'ha pogut exportar data.json.")
+        state["pipeline_status"] = pipeline_status
+        save_state(state)
+        raise RuntimeError("L'exportació de data.json ha fallat.")
+
+    pipeline_status["tasks"]["web_export"].update(
+        status="COMPLETED",
+        last_success=datetime.now(timezone.utc).isoformat(),
+        details="data.json s'ha exportat i preserva els historials existents.",
+    )
+    finished = datetime.now(timezone.utc)
+    final_status = "PARTIAL" if pipeline_warnings else "COMPLETED"
+    pipeline_status.update({
+        "status": final_status,
+        "last_run_timestamp": finished.isoformat(),
+        "last_attempt_status": final_status,
+        "last_attempt_timestamp": pipeline_started_iso,
+        "duration_seconds": round((finished - pipeline_started).total_seconds(), 2),
+        "last_error": " ".join(pipeline_warnings) if pipeline_warnings else None,
+    })
+    if not pipeline_warnings:
+        pipeline_status["last_success_timestamp"] = finished.isoformat()
+    state["pipeline_status"] = pipeline_status
 
     save_state(state)
+    _sync_pipeline_status_to_export(pipeline_status)
     print("\n" + "=" * 80)
     print("   ✅ CICLE DIARI COMPLETAT AMB ÈXIT")
     print("=" * 80 + "\n")
@@ -722,6 +876,10 @@ if __name__ == "__main__":
     try:
         run_daily_autonomous_check(force=force_run)
     except Exception as e:
+        try:
+            _record_pipeline_failure(e)
+        except Exception as state_error:
+            print(f"[!] No s'ha pogut enregistrar la fallada del pipeline: {type(state_error).__name__}", file=sys.stderr)
         import traceback
         print(f"\n❌ [ERROR CRÍTIC EN EL PIPELINE DIARI]: {e}", file=sys.stderr)
         traceback.print_exc()

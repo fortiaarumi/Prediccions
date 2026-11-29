@@ -39,50 +39,50 @@
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "08:23, 15:23 i 00:23 BCN (06:23, 13:23 i 22:23 UTC)",
-    "status": "COMPLETED",
-    "last_run_timestamp": "2026-10-25T12:05:07.729707+00:00",
+    "status": "PARTIAL",
+    "last_run_timestamp": "2026-11-29T11:19:42.773062",
     "last_success_timestamp": "2026-10-25T12:05:07.729707+00:00",
-    "duration_seconds": 142.3,
-    "last_attempt_status": "COMPLETED",
-    "last_attempt_timestamp": "2026-10-25T12:05:07.729707+00:00",
-    "last_error": null,
+    "duration_seconds": null,
+    "last_attempt_status": "PARTIAL",
+    "last_attempt_timestamp": "2026-11-29T11:19:42.773062",
+    "last_error": "29/11: la suite di combinades ha prodotto 0/6 perché mancavano quote Winamax valide nei ranghi richiesti; alcuni PDF di predicció hanno fallit pel bullet Unicode de Helvetica, corregit localment però encara pendent de desplegament.",
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
-        "status": "COMPLETED",
+        "status": "UNKNOWN",
         "last_success": "2026-10-25T12:03:10+00:00",
-        "details": "Jornades finalitzades comprovades i resultats ingerits per a 7 lligues."
+        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
-        "status": "COMPLETED",
+        "status": "UNKNOWN",
         "last_success": "2026-10-25T12:03:25+00:00",
-        "details": "Recalculat Elo de 7 lligues i mètriques xG/targetes/córners."
+        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
-        "status": "COMPLETED",
+        "status": "UNKNOWN",
         "last_success": "2026-10-25T12:03:45+00:00",
-        "details": "Àrbitres oficials actualitzats des de Flashscore."
+        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
-        "status": "COMPLETED",
+        "status": "PARTIAL",
         "last_success": "2026-10-25T12:04:15+00:00",
-        "details": "Models Poisson GLM calculats i valor comparat amb quotes."
+        "details": "L’execució del 29/11 ha trobat partits programats, però alguns informes PDF han fallit per un caràcter Unicode de Helvetica. La correcció ja és al codi local; pendent de publicar-la."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
-        "status": "COMPLETED",
+        "status": "PARTIAL",
         "last_success": "2026-10-25T12:04:50+00:00",
-        "details": "6 combinades oficials del dia i multi-lliga congelades."
+        "details": "Suite del 29/11: 0/6. No hi havia quotes Winamax vàlides suficients; els intervals de quota no s’han relaxat."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-10-25T12:05:05+00:00",
-        "details": "Sincronització de data.json completada amb èxit."
+        "last_success": "2026-11-29T11:19:42.773062",
+        "details": "data.json exportat el 29/11; les tres combinades del 23/11 conserven l’estat LOST."
       }
     }
   }

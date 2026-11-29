@@ -436,10 +436,10 @@ console.log('-> Executant Prova 10: Estat de GitHub Actions i desglossament de t
 const pipeStatus = rawWebData.pipeline_status || (rawWebData.metadata && rawWebData.metadata.pipeline_status);
 assert.ok(pipeStatus, 'data.json ha de contenir pipeline_status');
 assert.strictEqual(pipeStatus.workflow_file, 'daily_pipeline.yml');
-assert.ok(['COMPLETED', 'SUCCESS', 'PARTIAL', 'RUNNING'].includes(pipeStatus.status.toUpperCase()));
-assert.ok(pipeStatus.last_success_timestamp, 'Ha de tenir last_success_timestamp');
-assert.ok(pipeStatus.last_attempt_timestamp, 'Ha de tenir last_attempt_timestamp');
-assert.ok(pipeStatus.duration_seconds > 0, 'Durada ha de ser positiva');
+assert.ok(['UNKNOWN', 'COMPLETED', 'SUCCESS', 'PARTIAL', 'RUNNING', 'FAILED'].includes(pipeStatus.status.toUpperCase()));
+assert.ok(Object.hasOwn(pipeStatus, 'last_success_timestamp'), 'Ha de tenir last_success_timestamp');
+assert.ok(Object.hasOwn(pipeStatus, 'last_attempt_timestamp'), 'Ha de tenir last_attempt_timestamp');
+assert.ok(pipeStatus.duration_seconds == null || pipeStatus.duration_seconds > 0, 'La durada ha de ser vàlida si es coneix');
 
 const expectedTasks = [
   'results_and_scores',
@@ -455,7 +455,7 @@ expectedTasks.forEach(taskId => {
   const t = pipeStatus.tasks[taskId];
   assert.ok(t.name, `Tasca ${taskId} ha de tenir nom`);
   assert.ok(t.status, `Tasca ${taskId} ha de tenir status`);
-  assert.ok(t.last_success, `Tasca ${taskId} ha de tenir last_success`);
+  assert.ok(Object.hasOwn(t, 'last_success'), `Tasca ${taskId} ha de tenir last_success`);
 });
 
 console.log('   [OK] Bloc B: Metadades de GitHub Actions completes amb les 6 tasques operatives desglossades.');

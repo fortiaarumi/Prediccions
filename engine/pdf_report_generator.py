@@ -74,19 +74,20 @@ class BaseLaLigaPDF(FPDF):
         self.set_margins(left=14, top=14, right=14)
         self.set_auto_page_break(auto=True, margin=15)
 
-        # Càrrega de fonts TTF del sistema Windows
-        font_dir = Path("C:/Windows/Fonts")
-        arial = str(font_dir / "arial.ttf")
-        arial_bd = str(font_dir / "arialbd.ttf")
-        arial_it = str(font_dir / "ariali.ttf")
-
-        if os.path.exists(arial):
-            self.add_font("Arial", "", arial)
-            self.add_font("Arial", "B", arial_bd if os.path.exists(arial_bd) else arial)
-            self.add_font("Arial", "I", arial_it if os.path.exists(arial_it) else arial)
-            self.main_font = "Arial"
+        # Fonts Unicode disponibles al PC i al runner Ubuntu de GitHub.
+        for folder, names in [
+            ("C:/Windows/Fonts", ("arial.ttf", "arialbd.ttf", "ariali.ttf")),
+            ("/usr/share/fonts/truetype/dejavu", ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans-Oblique.ttf")),
+        ]:
+            files = [Path(folder) / name for name in names]
+            if files[0].is_file():
+                self.main_font = "ReportSans"
+                for style, path in zip(("", "B", "I"), files):
+                    self.add_font(self.main_font, style, str(path if path.is_file() else files[0]))
+                break
         else:
             self.main_font = "Helvetica"
+            self.core_fonts_encoding = "cp1252"
 
     def header(self):
         # Franja superior estilitzada

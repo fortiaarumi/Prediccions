@@ -67,50 +67,50 @@
       "workflow_name": "Pipeline Diari Autònom de Prediccions",
       "workflow_file": "daily_pipeline.yml",
       "schedule": "08:23, 15:23 i 00:23 BCN (06:23, 13:23 i 22:23 UTC)",
-      "status": "COMPLETED",
-      "last_run_timestamp": "2026-10-25T12:05:07.729707+00:00",
+      "status": "PARTIAL",
+      "last_run_timestamp": "2026-11-29T11:19:42.773062",
       "last_success_timestamp": "2026-10-25T12:05:07.729707+00:00",
-      "duration_seconds": 142.3,
-      "last_attempt_status": "COMPLETED",
-      "last_attempt_timestamp": "2026-10-25T12:05:07.729707+00:00",
-      "last_error": null,
+      "duration_seconds": null,
+      "last_attempt_status": "PARTIAL",
+      "last_attempt_timestamp": "2026-11-29T11:19:42.773062",
+      "last_error": "29/11: la suite di combinades ha prodotto 0/6 perché mancavano quote Winamax valide nei ranghi richiesti; alcuni PDF di predicció hanno fallit pel bullet Unicode de Helvetica, corregit localment però encara pendent de desplegament.",
       "runner_env": "GitHub Actions (ubuntu-latest)",
       "tasks": {
         "results_and_scores": {
           "name": "Resultats i marcadors (Flashscore)",
-          "status": "COMPLETED",
+          "status": "UNKNOWN",
           "last_success": "2026-10-25T12:03:10+00:00",
-          "details": "Jornades finalitzades comprovades i resultats ingerits per a 7 lligues."
+          "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
         },
         "elo_and_stats": {
           "name": "Elo ratings i estadístiques",
-          "status": "COMPLETED",
+          "status": "UNKNOWN",
           "last_success": "2026-10-25T12:03:25+00:00",
-          "details": "Recalculat Elo de 7 lligues i mètriques xG/targetes/córners."
+          "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
         },
         "referee_designations": {
           "name": "Designacions arbitrals (CTA / PGMOL)",
-          "status": "COMPLETED",
+          "status": "UNKNOWN",
           "last_success": "2026-10-25T12:03:45+00:00",
-          "details": "Àrbitres oficials actualitzats des de Flashscore."
+          "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
         },
         "predictions": {
           "name": "Prediccions Poisson GLM i Valor (+EV)",
-          "status": "COMPLETED",
+          "status": "PARTIAL",
           "last_success": "2026-10-25T12:04:15+00:00",
-          "details": "Models Poisson GLM calculats i valor comparat amb quotes."
+          "details": "L’execució del 29/11 ha trobat partits programats, però alguns informes PDF han fallit per un caràcter Unicode de Helvetica. La correcció ja és al codi local; pendent de publicar-la."
         },
         "combos": {
           "name": "Combinades del dia i multi-lliga",
-          "status": "COMPLETED",
+          "status": "PARTIAL",
           "last_success": "2026-10-25T12:04:50+00:00",
-          "details": "6 combinades oficials del dia i multi-lliga congelades."
+          "details": "Suite del 29/11: 0/6. No hi havia quotes Winamax vàlides suficients; els intervals de quota no s’han relaxat."
         },
         "web_export": {
           "name": "Exportació web (data.json)",
           "status": "COMPLETED",
-          "last_success": "2026-10-25T12:05:05+00:00",
-          "details": "Sincronització de data.json completada amb èxit."
+          "last_success": "2026-11-29T11:19:42.773062",
+          "details": "data.json exportat el 29/11; les tres combinades del 23/11 conserven l’estat LOST."
         }
       }
     }
@@ -119,50 +119,50 @@
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "08:23, 15:23 i 00:23 BCN (06:23, 13:23 i 22:23 UTC)",
-    "status": "COMPLETED",
-    "last_run_timestamp": "2026-10-25T12:05:07.729707+00:00",
+    "status": "PARTIAL",
+    "last_run_timestamp": "2026-11-29T11:19:42.773062",
     "last_success_timestamp": "2026-10-25T12:05:07.729707+00:00",
-    "duration_seconds": 142.3,
-    "last_attempt_status": "COMPLETED",
-    "last_attempt_timestamp": "2026-10-25T12:05:07.729707+00:00",
-    "last_error": null,
+    "duration_seconds": null,
+    "last_attempt_status": "PARTIAL",
+    "last_attempt_timestamp": "2026-11-29T11:19:42.773062",
+    "last_error": "29/11: la suite di combinades ha prodotto 0/6 perché mancavano quote Winamax valide nei ranghi richiesti; alcuni PDF di predicció hanno fallit pel bullet Unicode de Helvetica, corregit localment però encara pendent de desplegament.",
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
-        "status": "COMPLETED",
+        "status": "UNKNOWN",
         "last_success": "2026-10-25T12:03:10+00:00",
-        "details": "Jornades finalitzades comprovades i resultats ingerits per a 7 lligues."
+        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
-        "status": "COMPLETED",
+        "status": "UNKNOWN",
         "last_success": "2026-10-25T12:03:25+00:00",
-        "details": "Recalculat Elo de 7 lligues i mètriques xG/targetes/córners."
+        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
-        "status": "COMPLETED",
+        "status": "UNKNOWN",
         "last_success": "2026-10-25T12:03:45+00:00",
-        "details": "Àrbitres oficials actualitzats des de Flashscore."
+        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
-        "status": "COMPLETED",
+        "status": "PARTIAL",
         "last_success": "2026-10-25T12:04:15+00:00",
-        "details": "Models Poisson GLM calculats i valor comparat amb quotes."
+        "details": "L’execució del 29/11 ha trobat partits programats, però alguns informes PDF han fallit per un caràcter Unicode de Helvetica. La correcció ja és al codi local; pendent de publicar-la."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
-        "status": "COMPLETED",
+        "status": "PARTIAL",
         "last_success": "2026-10-25T12:04:50+00:00",
-        "details": "6 combinades oficials del dia i multi-lliga congelades."
+        "details": "Suite del 29/11: 0/6. No hi havia quotes Winamax vàlides suficients; els intervals de quota no s’han relaxat."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-10-25T12:05:05+00:00",
-        "details": "Sincronització de data.json completada amb èxit."
+        "last_success": "2026-11-29T11:19:42.773062",
+        "details": "data.json exportat el 29/11; les tres combinades del 23/11 conserven l’estat LOST."
       }
     }
   },
@@ -212962,7 +212962,71 @@
       "total_surebets": 0,
       "total_near_arbs": 0
     },
-    "bookmakers_status": {},
+    "bookmakers_status": {
+      "winamax": {
+        "status": "pending",
+        "last_attempt_status": "pending",
+        "events_count": 0,
+        "odds_count": 0,
+        "query_start": null,
+        "query_end": null,
+        "http_captured_at": null
+      },
+      "bet365": {
+        "status": "pending",
+        "last_attempt_status": "pending",
+        "events_count": 0,
+        "odds_count": 0,
+        "query_start": null,
+        "query_end": null,
+        "http_captured_at": null
+      },
+      "betway": {
+        "status": "pending",
+        "last_attempt_status": "pending",
+        "events_count": 0,
+        "odds_count": 0,
+        "query_start": null,
+        "query_end": null,
+        "http_captured_at": null
+      },
+      "paf": {
+        "status": "pending",
+        "last_attempt_status": "pending",
+        "events_count": 0,
+        "odds_count": 0,
+        "query_start": null,
+        "query_end": null,
+        "http_captured_at": null
+      },
+      "jokerbet": {
+        "status": "pending",
+        "last_attempt_status": "pending",
+        "events_count": 0,
+        "odds_count": 0,
+        "query_start": null,
+        "query_end": null,
+        "http_captured_at": null
+      },
+      "williamhill": {
+        "status": "pending",
+        "last_attempt_status": "pending",
+        "events_count": 0,
+        "odds_count": 0,
+        "query_start": null,
+        "query_end": null,
+        "http_captured_at": null
+      },
+      "betfair_sportsbook": {
+        "status": "pending",
+        "last_attempt_status": "pending",
+        "events_count": 0,
+        "odds_count": 0,
+        "query_start": null,
+        "query_end": null,
+        "http_captured_at": null
+      }
+    },
     "source": "supabase_surebet_monitor"
   },
   "combos": {
@@ -224840,6 +224904,14 @@
       "today_date": "2026-11-29",
       "available_dates": [
         {
+          "date": "2026-11-21",
+          "formatted_date": "Dissabte, 21 de novembre",
+          "label": "Dissabte, 21 de novembre",
+          "matches_count": 41,
+          "has_matches": true,
+          "is_today": false
+        },
+        {
           "date": "2026-11-22",
           "formatted_date": "Diumenge, 22 de novembre",
           "label": "Diumenge, 22 de novembre",
@@ -225291,6 +225363,423 @@
           "safe": [],
           "semi": [],
           "risky": []
+        },
+        "2026-11-21": {
+          "date": "2026-11-21",
+          "formatted_date": "Dissabte, 21 de novembre",
+          "has_matches": true,
+          "matches_count": 41,
+          "league_note": "Partits del dia de múltiples lligues (Premier League, EFL Championship, LaLiga EA Sports, LaLiga Hypermotion, Bundesliga, Ligue 1, Serie A) · 41 partits",
+          "safe": [
+            {
+              "id": "COMBO_DAILY_2026-11-21_SAFE_1",
+              "profile": "SAFE_1",
+              "category_code": "SAFE",
+              "stake": 25.0,
+              "combined_odd": 3.41,
+              "combined_odd_winamax": 3.41,
+              "combined_odd_bet365": null,
+              "combined_prob_pct": 29.7,
+              "fair_odd": 3.36,
+              "ev_pct": 1.4,
+              "booster_pct": 0.0,
+              "boosted_odd": 3.41,
+              "potential_payout": 0.0,
+              "potential_profit": -25.0,
+              "status": "LOST",
+              "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+              "bet365_url": "https://www.bet365.es/#/AS/B1/",
+              "bet365_slip_text": "🟢 BET365 · SAFE_1\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Deportivo Alavés vs RC Deportivo de La Coruña] 👉 1 - Victòria Local (Deportivo Alavés) (Sense quota Bet365)\n2. [Chelsea vs Leeds Utd] 👉 1 - Victòria Local (Chelsea) (Sense quota Bet365)\n",
+              "progress": {
+                "won_count": 1,
+                "lost_count": 1,
+                "pending_count": 0,
+                "total_count": 2,
+                "progress_pct": 100.0,
+                "summary": "1/2 encertats"
+              },
+              "legs": [
+                {
+                  "id": 4013,
+                  "matchup": "Deportivo Alavés vs RC Deportivo de La Coruña",
+                  "selection_name": "1 - Victòria Local (Deportivo Alavés)",
+                  "category": "1X2",
+                  "bookie_odd": 1.96,
+                  "bookie_odd_winamax": 1.96,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 46.4,
+                  "date": "21.11.2026 13:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "WON",
+                  "actual_result": "3-1 (1 encertat)"
+                },
+                {
+                  "id": 4014,
+                  "matchup": "Chelsea vs Leeds Utd",
+                  "selection_name": "1 - Victòria Local (Chelsea)",
+                  "category": "1X2",
+                  "bookie_odd": 1.74,
+                  "bookie_odd_winamax": 1.74,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 64.1,
+                  "date": "21.11.2026 15:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "1-4 (no victòria local)"
+                }
+              ]
+            },
+            {
+              "id": "COMBO_DAILY_2026-11-21_SAFE_2",
+              "profile": "SAFE_2",
+              "category_code": "SAFE",
+              "stake": 25.0,
+              "combined_odd": 3.35,
+              "combined_odd_winamax": 3.35,
+              "combined_odd_bet365": null,
+              "combined_prob_pct": 34.0,
+              "fair_odd": 2.94,
+              "ev_pct": 13.9,
+              "booster_pct": 0.0,
+              "boosted_odd": 3.35,
+              "potential_payout": 0.0,
+              "potential_profit": -25.0,
+              "status": "LOST",
+              "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+              "bet365_url": "https://www.bet365.es/#/AS/B1/",
+              "bet365_slip_text": "🟢 BET365 · SAFE_2\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Aston Villa vs Sunderland] 👉 1 - Victòria Local (Aston Villa) (Sense quota Bet365)\n2. [AFC Bournemouth vs Nottingham Forest] 👉 1 - Victòria Local (AFC Bournemouth) (Sense quota Bet365)\n",
+              "progress": {
+                "won_count": 1,
+                "lost_count": 1,
+                "pending_count": 0,
+                "total_count": 2,
+                "progress_pct": 100.0,
+                "summary": "1/2 encertats"
+              },
+              "legs": [
+                {
+                  "id": 4015,
+                  "matchup": "Aston Villa vs Sunderland",
+                  "selection_name": "1 - Victòria Local (Aston Villa)",
+                  "category": "1X2",
+                  "bookie_odd": 1.86,
+                  "bookie_odd_winamax": 1.86,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 63.2,
+                  "date": "21.11.2026 15:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "0-0 (no victòria local)"
+                },
+                {
+                  "id": 4016,
+                  "matchup": "AFC Bournemouth vs Nottingham Forest",
+                  "selection_name": "1 - Victòria Local (AFC Bournemouth)",
+                  "category": "1X2",
+                  "bookie_odd": 1.8,
+                  "bookie_odd_winamax": 1.8,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 53.8,
+                  "date": "21.11.2026 15:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "WON",
+                  "actual_result": "2-0 (1 encertat)"
+                }
+              ]
+            }
+          ],
+          "semi": [
+            {
+              "id": "COMBO_DAILY_2026-11-21_SEMI_1",
+              "profile": "SEMI_1",
+              "category_code": "SEMI",
+              "stake": 10.0,
+              "combined_odd": 10.27,
+              "combined_odd_winamax": 10.27,
+              "combined_odd_bet365": null,
+              "combined_prob_pct": 24.2,
+              "fair_odd": 4.13,
+              "ev_pct": 148.8,
+              "booster_pct": 0.0,
+              "boosted_odd": 10.27,
+              "potential_payout": 0.0,
+              "potential_profit": -10.0,
+              "status": "LOST",
+              "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+              "bet365_url": "https://www.bet365.es/#/AS/B1/",
+              "bet365_slip_text": "🟢 BET365 · SEMI_1\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [OGC Nice vs Paris Saint-Germain] 👉 1 - Victòria Local (OGC Nice) (Sense quota Bet365)\n2. [Chelsea vs Leeds Utd] 👉 1 - Victòria Local (Chelsea) (Sense quota Bet365)\n",
+              "progress": {
+                "won_count": 0,
+                "lost_count": 2,
+                "pending_count": 0,
+                "total_count": 2,
+                "progress_pct": 100.0,
+                "summary": "0/2 encertats"
+              },
+              "legs": [
+                {
+                  "id": 4017,
+                  "matchup": "OGC Nice vs Paris Saint-Germain",
+                  "selection_name": "1 - Victòria Local (OGC Nice)",
+                  "category": "1X2",
+                  "bookie_odd": 5.9,
+                  "bookie_odd_winamax": 5.9,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 37.8,
+                  "date": "21.11.2026 16:15",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "2-3 (no victòria local)"
+                },
+                {
+                  "id": 4018,
+                  "matchup": "Chelsea vs Leeds Utd",
+                  "selection_name": "1 - Victòria Local (Chelsea)",
+                  "category": "1X2",
+                  "bookie_odd": 1.74,
+                  "bookie_odd_winamax": 1.74,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 64.1,
+                  "date": "21.11.2026 15:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "1-4 (no victòria local)"
+                }
+              ]
+            },
+            {
+              "id": "COMBO_DAILY_2026-11-21_SEMI_2",
+              "profile": "SEMI_2",
+              "category_code": "SEMI",
+              "stake": 10.0,
+              "combined_odd": 10.97,
+              "combined_odd_winamax": 10.97,
+              "combined_odd_bet365": null,
+              "combined_prob_pct": 23.9,
+              "fair_odd": 4.19,
+              "ev_pct": 162.1,
+              "booster_pct": 0.0,
+              "boosted_odd": 10.97,
+              "potential_payout": 0.0,
+              "potential_profit": -10.0,
+              "status": "LOST",
+              "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+              "bet365_url": "https://www.bet365.es/#/AS/B1/",
+              "bet365_slip_text": "🟢 BET365 · SEMI_2\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [OGC Nice vs Paris Saint-Germain] 👉 1 - Victòria Local (OGC Nice) (Sense quota Bet365)\n2. [Aston Villa vs Sunderland] 👉 1 - Victòria Local (Aston Villa) (Sense quota Bet365)\n",
+              "progress": {
+                "won_count": 0,
+                "lost_count": 2,
+                "pending_count": 0,
+                "total_count": 2,
+                "progress_pct": 100.0,
+                "summary": "0/2 encertats"
+              },
+              "legs": [
+                {
+                  "id": 4019,
+                  "matchup": "OGC Nice vs Paris Saint-Germain",
+                  "selection_name": "1 - Victòria Local (OGC Nice)",
+                  "category": "1X2",
+                  "bookie_odd": 5.9,
+                  "bookie_odd_winamax": 5.9,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 37.8,
+                  "date": "21.11.2026 16:15",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "2-3 (no victòria local)"
+                },
+                {
+                  "id": 4020,
+                  "matchup": "Aston Villa vs Sunderland",
+                  "selection_name": "1 - Victòria Local (Aston Villa)",
+                  "category": "1X2",
+                  "bookie_odd": 1.86,
+                  "bookie_odd_winamax": 1.86,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 63.2,
+                  "date": "21.11.2026 15:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "0-0 (no victòria local)"
+                }
+              ]
+            }
+          ],
+          "risky": [
+            {
+              "id": "COMBO_DAILY_2026-11-21_RISKY_1",
+              "profile": "RISKY_1",
+              "category_code": "RISKY",
+              "stake": 5.0,
+              "combined_odd": 55.81,
+              "combined_odd_winamax": 55.81,
+              "combined_odd_bet365": null,
+              "combined_prob_pct": 2.4,
+              "fair_odd": 42.16,
+              "ev_pct": 32.4,
+              "booster_pct": 0.0,
+              "boosted_odd": 55.81,
+              "potential_payout": 0.0,
+              "potential_profit": -5.0,
+              "status": "LOST",
+              "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+              "bet365_url": "https://www.bet365.es/#/AS/B1/",
+              "bet365_slip_text": "🟢 BET365 · RISKY_1\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Deportivo Alavés vs RC Deportivo de La Coruña] 👉 X - Empat (Sense quota Bet365)\n2. [OGC Nice vs Paris Saint-Germain] 👉 X - Empat (Sense quota Bet365)\n3. [Rayo Vallecano vs Valencia CF] 👉 X - Empat (Sense quota Bet365)\n",
+              "progress": {
+                "won_count": 0,
+                "lost_count": 3,
+                "pending_count": 0,
+                "total_count": 3,
+                "progress_pct": 100.0,
+                "summary": "0/3 encertats"
+              },
+              "legs": [
+                {
+                  "id": 4021,
+                  "matchup": "Deportivo Alavés vs RC Deportivo de La Coruña",
+                  "selection_name": "X - Empat",
+                  "category": "1X2",
+                  "bookie_odd": 3.35,
+                  "bookie_odd_winamax": 3.35,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 29.0,
+                  "date": "21.11.2026 13:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "3-1 (sense empat)"
+                },
+                {
+                  "id": 4022,
+                  "matchup": "OGC Nice vs Paris Saint-Germain",
+                  "selection_name": "X - Empat",
+                  "category": "1X2",
+                  "bookie_odd": 4.9,
+                  "bookie_odd_winamax": 4.9,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 28.3,
+                  "date": "21.11.2026 16:15",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "2-3 (sense empat)"
+                },
+                {
+                  "id": 4023,
+                  "matchup": "Rayo Vallecano vs Valencia CF",
+                  "selection_name": "X - Empat",
+                  "category": "1X2",
+                  "bookie_odd": 3.4,
+                  "bookie_odd_winamax": 3.4,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 28.9,
+                  "date": "21.11.2026 15:15",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72478720",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478720",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "0-1 (sense empat)"
+                }
+              ]
+            },
+            {
+              "id": "COMBO_DAILY_2026-11-21_RISKY_2",
+              "profile": "RISKY_2",
+              "category_code": "RISKY",
+              "stake": 5.0,
+              "combined_odd": 62.36,
+              "combined_odd_winamax": 62.36,
+              "combined_odd_bet365": null,
+              "combined_prob_pct": 1.8,
+              "fair_odd": 55.2,
+              "ev_pct": 13.0,
+              "booster_pct": 0.0,
+              "boosted_odd": 62.36,
+              "potential_payout": 0.0,
+              "potential_profit": -5.0,
+              "status": "LOST",
+              "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+              "bet365_url": "https://www.bet365.es/#/AS/B1/",
+              "bet365_slip_text": "🟢 BET365 · RISKY_2\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Deportivo Alavés vs RC Deportivo de La Coruña] 👉 X - Empat (Sense quota Bet365)\n2. [Manchester City vs Fulham] 👉 X - Empat (Sense quota Bet365)\n3. [AFC Bournemouth vs Nottingham Forest] 👉 X - Empat (Sense quota Bet365)\n",
+              "progress": {
+                "won_count": 1,
+                "lost_count": 2,
+                "pending_count": 0,
+                "total_count": 3,
+                "progress_pct": 100.0,
+                "summary": "1/3 encertats"
+              },
+              "legs": [
+                {
+                  "id": 4024,
+                  "matchup": "Deportivo Alavés vs RC Deportivo de La Coruña",
+                  "selection_name": "X - Empat",
+                  "category": "1X2",
+                  "bookie_odd": 3.35,
+                  "bookie_odd_winamax": 3.35,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 29.0,
+                  "date": "21.11.2026 13:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "3-1 (sense empat)"
+                },
+                {
+                  "id": 4025,
+                  "matchup": "Manchester City vs Fulham",
+                  "selection_name": "X - Empat",
+                  "category": "1X2",
+                  "bookie_odd": 5.1,
+                  "bookie_odd_winamax": 5.1,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 24.4,
+                  "date": "21.11.2026 12:30",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72221406",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221406",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "WON",
+                  "actual_result": "1-1 (Empat encertat)"
+                },
+                {
+                  "id": 4026,
+                  "matchup": "AFC Bournemouth vs Nottingham Forest",
+                  "selection_name": "X - Empat",
+                  "category": "1X2",
+                  "bookie_odd": 3.65,
+                  "bookie_odd_winamax": 3.65,
+                  "bookie_odd_bet365": null,
+                  "model_prob": 25.6,
+                  "date": "21.11.2026 15:00",
+                  "url": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                  "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                  "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                  "status": "LOST",
+                  "actual_result": "2-0 (sense empat)"
+                }
+              ]
+            }
+          ]
         }
       },
       "has_matches": true,
@@ -225311,6 +225800,14 @@
     "active_date": "2026-11-29",
     "today_date": "2026-11-29",
     "available_dates": [
+      {
+        "date": "2026-11-21",
+        "formatted_date": "Dissabte, 21 de novembre",
+        "label": "Dissabte, 21 de novembre",
+        "matches_count": 41,
+        "has_matches": true,
+        "is_today": false
+      },
       {
         "date": "2026-11-22",
         "formatted_date": "Diumenge, 22 de novembre",
@@ -225763,6 +226260,423 @@
         "safe": [],
         "semi": [],
         "risky": []
+      },
+      "2026-11-21": {
+        "date": "2026-11-21",
+        "formatted_date": "Dissabte, 21 de novembre",
+        "has_matches": true,
+        "matches_count": 41,
+        "league_note": "Partits del dia de múltiples lligues (Premier League, EFL Championship, LaLiga EA Sports, LaLiga Hypermotion, Bundesliga, Ligue 1, Serie A) · 41 partits",
+        "safe": [
+          {
+            "id": "COMBO_DAILY_2026-11-21_SAFE_1",
+            "profile": "SAFE_1",
+            "category_code": "SAFE",
+            "stake": 25.0,
+            "combined_odd": 3.41,
+            "combined_odd_winamax": 3.41,
+            "combined_odd_bet365": null,
+            "combined_prob_pct": 29.7,
+            "fair_odd": 3.36,
+            "ev_pct": 1.4,
+            "booster_pct": 0.0,
+            "boosted_odd": 3.41,
+            "potential_payout": 0.0,
+            "potential_profit": -25.0,
+            "status": "LOST",
+            "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+            "bet365_url": "https://www.bet365.es/#/AS/B1/",
+            "bet365_slip_text": "🟢 BET365 · SAFE_1\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Deportivo Alavés vs RC Deportivo de La Coruña] 👉 1 - Victòria Local (Deportivo Alavés) (Sense quota Bet365)\n2. [Chelsea vs Leeds Utd] 👉 1 - Victòria Local (Chelsea) (Sense quota Bet365)\n",
+            "progress": {
+              "won_count": 1,
+              "lost_count": 1,
+              "pending_count": 0,
+              "total_count": 2,
+              "progress_pct": 100.0,
+              "summary": "1/2 encertats"
+            },
+            "legs": [
+              {
+                "id": 4013,
+                "matchup": "Deportivo Alavés vs RC Deportivo de La Coruña",
+                "selection_name": "1 - Victòria Local (Deportivo Alavés)",
+                "category": "1X2",
+                "bookie_odd": 1.96,
+                "bookie_odd_winamax": 1.96,
+                "bookie_odd_bet365": null,
+                "model_prob": 46.4,
+                "date": "21.11.2026 13:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "WON",
+                "actual_result": "3-1 (1 encertat)"
+              },
+              {
+                "id": 4014,
+                "matchup": "Chelsea vs Leeds Utd",
+                "selection_name": "1 - Victòria Local (Chelsea)",
+                "category": "1X2",
+                "bookie_odd": 1.74,
+                "bookie_odd_winamax": 1.74,
+                "bookie_odd_bet365": null,
+                "model_prob": 64.1,
+                "date": "21.11.2026 15:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "1-4 (no victòria local)"
+              }
+            ]
+          },
+          {
+            "id": "COMBO_DAILY_2026-11-21_SAFE_2",
+            "profile": "SAFE_2",
+            "category_code": "SAFE",
+            "stake": 25.0,
+            "combined_odd": 3.35,
+            "combined_odd_winamax": 3.35,
+            "combined_odd_bet365": null,
+            "combined_prob_pct": 34.0,
+            "fair_odd": 2.94,
+            "ev_pct": 13.9,
+            "booster_pct": 0.0,
+            "boosted_odd": 3.35,
+            "potential_payout": 0.0,
+            "potential_profit": -25.0,
+            "status": "LOST",
+            "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+            "bet365_url": "https://www.bet365.es/#/AS/B1/",
+            "bet365_slip_text": "🟢 BET365 · SAFE_2\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Aston Villa vs Sunderland] 👉 1 - Victòria Local (Aston Villa) (Sense quota Bet365)\n2. [AFC Bournemouth vs Nottingham Forest] 👉 1 - Victòria Local (AFC Bournemouth) (Sense quota Bet365)\n",
+            "progress": {
+              "won_count": 1,
+              "lost_count": 1,
+              "pending_count": 0,
+              "total_count": 2,
+              "progress_pct": 100.0,
+              "summary": "1/2 encertats"
+            },
+            "legs": [
+              {
+                "id": 4015,
+                "matchup": "Aston Villa vs Sunderland",
+                "selection_name": "1 - Victòria Local (Aston Villa)",
+                "category": "1X2",
+                "bookie_odd": 1.86,
+                "bookie_odd_winamax": 1.86,
+                "bookie_odd_bet365": null,
+                "model_prob": 63.2,
+                "date": "21.11.2026 15:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "0-0 (no victòria local)"
+              },
+              {
+                "id": 4016,
+                "matchup": "AFC Bournemouth vs Nottingham Forest",
+                "selection_name": "1 - Victòria Local (AFC Bournemouth)",
+                "category": "1X2",
+                "bookie_odd": 1.8,
+                "bookie_odd_winamax": 1.8,
+                "bookie_odd_bet365": null,
+                "model_prob": 53.8,
+                "date": "21.11.2026 15:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "WON",
+                "actual_result": "2-0 (1 encertat)"
+              }
+            ]
+          }
+        ],
+        "semi": [
+          {
+            "id": "COMBO_DAILY_2026-11-21_SEMI_1",
+            "profile": "SEMI_1",
+            "category_code": "SEMI",
+            "stake": 10.0,
+            "combined_odd": 10.27,
+            "combined_odd_winamax": 10.27,
+            "combined_odd_bet365": null,
+            "combined_prob_pct": 24.2,
+            "fair_odd": 4.13,
+            "ev_pct": 148.8,
+            "booster_pct": 0.0,
+            "boosted_odd": 10.27,
+            "potential_payout": 0.0,
+            "potential_profit": -10.0,
+            "status": "LOST",
+            "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+            "bet365_url": "https://www.bet365.es/#/AS/B1/",
+            "bet365_slip_text": "🟢 BET365 · SEMI_1\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [OGC Nice vs Paris Saint-Germain] 👉 1 - Victòria Local (OGC Nice) (Sense quota Bet365)\n2. [Chelsea vs Leeds Utd] 👉 1 - Victòria Local (Chelsea) (Sense quota Bet365)\n",
+            "progress": {
+              "won_count": 0,
+              "lost_count": 2,
+              "pending_count": 0,
+              "total_count": 2,
+              "progress_pct": 100.0,
+              "summary": "0/2 encertats"
+            },
+            "legs": [
+              {
+                "id": 4017,
+                "matchup": "OGC Nice vs Paris Saint-Germain",
+                "selection_name": "1 - Victòria Local (OGC Nice)",
+                "category": "1X2",
+                "bookie_odd": 5.9,
+                "bookie_odd_winamax": 5.9,
+                "bookie_odd_bet365": null,
+                "model_prob": 37.8,
+                "date": "21.11.2026 16:15",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "2-3 (no victòria local)"
+              },
+              {
+                "id": 4018,
+                "matchup": "Chelsea vs Leeds Utd",
+                "selection_name": "1 - Victòria Local (Chelsea)",
+                "category": "1X2",
+                "bookie_odd": 1.74,
+                "bookie_odd_winamax": 1.74,
+                "bookie_odd_bet365": null,
+                "model_prob": 64.1,
+                "date": "21.11.2026 15:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221398",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "1-4 (no victòria local)"
+              }
+            ]
+          },
+          {
+            "id": "COMBO_DAILY_2026-11-21_SEMI_2",
+            "profile": "SEMI_2",
+            "category_code": "SEMI",
+            "stake": 10.0,
+            "combined_odd": 10.97,
+            "combined_odd_winamax": 10.97,
+            "combined_odd_bet365": null,
+            "combined_prob_pct": 23.9,
+            "fair_odd": 4.19,
+            "ev_pct": 162.1,
+            "booster_pct": 0.0,
+            "boosted_odd": 10.97,
+            "potential_payout": 0.0,
+            "potential_profit": -10.0,
+            "status": "LOST",
+            "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+            "bet365_url": "https://www.bet365.es/#/AS/B1/",
+            "bet365_slip_text": "🟢 BET365 · SEMI_2\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [OGC Nice vs Paris Saint-Germain] 👉 1 - Victòria Local (OGC Nice) (Sense quota Bet365)\n2. [Aston Villa vs Sunderland] 👉 1 - Victòria Local (Aston Villa) (Sense quota Bet365)\n",
+            "progress": {
+              "won_count": 0,
+              "lost_count": 2,
+              "pending_count": 0,
+              "total_count": 2,
+              "progress_pct": 100.0,
+              "summary": "0/2 encertats"
+            },
+            "legs": [
+              {
+                "id": 4019,
+                "matchup": "OGC Nice vs Paris Saint-Germain",
+                "selection_name": "1 - Victòria Local (OGC Nice)",
+                "category": "1X2",
+                "bookie_odd": 5.9,
+                "bookie_odd_winamax": 5.9,
+                "bookie_odd_bet365": null,
+                "model_prob": 37.8,
+                "date": "21.11.2026 16:15",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "2-3 (no victòria local)"
+              },
+              {
+                "id": 4020,
+                "matchup": "Aston Villa vs Sunderland",
+                "selection_name": "1 - Victòria Local (Aston Villa)",
+                "category": "1X2",
+                "bookie_odd": 1.86,
+                "bookie_odd_winamax": 1.86,
+                "bookie_odd_bet365": null,
+                "model_prob": 63.2,
+                "date": "21.11.2026 15:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221392",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "0-0 (no victòria local)"
+              }
+            ]
+          }
+        ],
+        "risky": [
+          {
+            "id": "COMBO_DAILY_2026-11-21_RISKY_1",
+            "profile": "RISKY_1",
+            "category_code": "RISKY",
+            "stake": 5.0,
+            "combined_odd": 55.81,
+            "combined_odd_winamax": 55.81,
+            "combined_odd_bet365": null,
+            "combined_prob_pct": 2.4,
+            "fair_odd": 42.16,
+            "ev_pct": 32.4,
+            "booster_pct": 0.0,
+            "boosted_odd": 55.81,
+            "potential_payout": 0.0,
+            "potential_profit": -5.0,
+            "status": "LOST",
+            "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+            "bet365_url": "https://www.bet365.es/#/AS/B1/",
+            "bet365_slip_text": "🟢 BET365 · RISKY_1\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Deportivo Alavés vs RC Deportivo de La Coruña] 👉 X - Empat (Sense quota Bet365)\n2. [OGC Nice vs Paris Saint-Germain] 👉 X - Empat (Sense quota Bet365)\n3. [Rayo Vallecano vs Valencia CF] 👉 X - Empat (Sense quota Bet365)\n",
+            "progress": {
+              "won_count": 0,
+              "lost_count": 3,
+              "pending_count": 0,
+              "total_count": 3,
+              "progress_pct": 100.0,
+              "summary": "0/3 encertats"
+            },
+            "legs": [
+              {
+                "id": 4021,
+                "matchup": "Deportivo Alavés vs RC Deportivo de La Coruña",
+                "selection_name": "X - Empat",
+                "category": "1X2",
+                "bookie_odd": 3.35,
+                "bookie_odd_winamax": 3.35,
+                "bookie_odd_bet365": null,
+                "model_prob": 29.0,
+                "date": "21.11.2026 13:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "3-1 (sense empat)"
+              },
+              {
+                "id": 4022,
+                "matchup": "OGC Nice vs Paris Saint-Germain",
+                "selection_name": "X - Empat",
+                "category": "1X2",
+                "bookie_odd": 4.9,
+                "bookie_odd_winamax": 4.9,
+                "bookie_odd_bet365": null,
+                "model_prob": 28.3,
+                "date": "21.11.2026 16:15",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72036302",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "2-3 (sense empat)"
+              },
+              {
+                "id": 4023,
+                "matchup": "Rayo Vallecano vs Valencia CF",
+                "selection_name": "X - Empat",
+                "category": "1X2",
+                "bookie_odd": 3.4,
+                "bookie_odd_winamax": 3.4,
+                "bookie_odd_bet365": null,
+                "model_prob": 28.9,
+                "date": "21.11.2026 15:15",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72478720",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478720",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "0-1 (sense empat)"
+              }
+            ]
+          },
+          {
+            "id": "COMBO_DAILY_2026-11-21_RISKY_2",
+            "profile": "RISKY_2",
+            "category_code": "RISKY",
+            "stake": 5.0,
+            "combined_odd": 62.36,
+            "combined_odd_winamax": 62.36,
+            "combined_odd_bet365": null,
+            "combined_prob_pct": 1.8,
+            "fair_odd": 55.2,
+            "ev_pct": 13.0,
+            "booster_pct": 0.0,
+            "boosted_odd": 62.36,
+            "potential_payout": 0.0,
+            "potential_profit": -5.0,
+            "status": "LOST",
+            "winamax_url": "https://www.winamax.es/apuestas-deportivas/sports/1/32",
+            "bet365_url": "https://www.bet365.es/#/AS/B1/",
+            "bet365_slip_text": "🟢 BET365 · RISKY_2\nCuota Total Bet365: No disponible\nEnllaç directe: https://www.bet365.es/#/AS/B1/\n\nSELECCIONS DEL CUPÓ:\n1. [Deportivo Alavés vs RC Deportivo de La Coruña] 👉 X - Empat (Sense quota Bet365)\n2. [Manchester City vs Fulham] 👉 X - Empat (Sense quota Bet365)\n3. [AFC Bournemouth vs Nottingham Forest] 👉 X - Empat (Sense quota Bet365)\n",
+            "progress": {
+              "won_count": 1,
+              "lost_count": 2,
+              "pending_count": 0,
+              "total_count": 3,
+              "progress_pct": 100.0,
+              "summary": "1/3 encertats"
+            },
+            "legs": [
+              {
+                "id": 4024,
+                "matchup": "Deportivo Alavés vs RC Deportivo de La Coruña",
+                "selection_name": "X - Empat",
+                "category": "1X2",
+                "bookie_odd": 3.35,
+                "bookie_odd_winamax": 3.35,
+                "bookie_odd_bet365": null,
+                "model_prob": 29.0,
+                "date": "21.11.2026 13:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72478706",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "3-1 (sense empat)"
+              },
+              {
+                "id": 4025,
+                "matchup": "Manchester City vs Fulham",
+                "selection_name": "X - Empat",
+                "category": "1X2",
+                "bookie_odd": 5.1,
+                "bookie_odd_winamax": 5.1,
+                "bookie_odd_bet365": null,
+                "model_prob": 24.4,
+                "date": "21.11.2026 12:30",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72221406",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221406",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "WON",
+                "actual_result": "1-1 (Empat encertat)"
+              },
+              {
+                "id": 4026,
+                "matchup": "AFC Bournemouth vs Nottingham Forest",
+                "selection_name": "X - Empat",
+                "category": "1X2",
+                "bookie_odd": 3.65,
+                "bookie_odd_winamax": 3.65,
+                "bookie_odd_bet365": null,
+                "model_prob": 25.6,
+                "date": "21.11.2026 15:00",
+                "url": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                "url_winamax": "https://www.winamax.es/apuestas-deportivas/match/72221394",
+                "url_bet365": "https://www.bet365.es/#/AS/B1/",
+                "status": "LOST",
+                "actual_result": "2-0 (sense empat)"
+              }
+            ]
+          }
+        ]
       }
     },
     "has_matches": true,
