@@ -259,13 +259,6 @@ def cmd_surebet_agent(dry_run: bool = False, remote_mock_test: bool = False, sim
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "surebet-agent":
-        dry_run = "--dry-run" in sys.argv
-        remote_mock_test = "--remote-mock-test" in sys.argv
-        simulated = "--simulated" in sys.argv
-        cmd_surebet_agent(dry_run=dry_run, remote_mock_test=remote_mock_test, simulated=simulated)
-        return
-
     parser = argparse.ArgumentParser(description="Sistema Oficial de Prediccions de LaLiga + Winamax Odds")
     parser.add_argument("--scrape-jornada", type=int, help="Descobreix els enllaços, corre l'scraper i actualitza rànquings")
     parser.add_argument("--predict-jornada", type=int, help="Prediu tots els partits de la Jornada N i genera informe PDF")
@@ -274,16 +267,10 @@ def main():
     parser.add_argument("--date", type=str, help="Data del partit (YYYY-MM-DD)")
     parser.add_argument("--referee", type=str, default=None, help="Nom o ID de l'àrbitre (opcional: si s'omet, es resol automàticament)")
     parser.add_argument("--rebuild-ranks", action="store_true", help="Reconstrueix deterministament els rànquings (tri-ranks) històrics a partir dels partits acabats")
-    parser.add_argument("--surebet-agent", action="store_true", help="Inicia l'agent de monitoratge de Surebets")
-    parser.add_argument("--dry-run", action="store_true", help="Mode comprovació en sec: verifica autenticació i batec sense iniciar scrapers")
-    parser.add_argument("--remote-mock-test", action="store_true", help="Mode prova remota simulada: executa sessió sintètica completa a Supabase sense scraping")
-    parser.add_argument("--simulated", action="store_true", help="Mode simulat: genera snapshots sintètics sense cridar scrapers reals")
 
     args = parser.parse_args()
 
-    if args.surebet_agent:
-        cmd_surebet_agent(dry_run=args.dry_run, remote_mock_test=args.remote_mock_test, simulated=args.simulated)
-    elif args.rebuild_ranks:
+    if args.rebuild_ranks:
         cmd_rebuild_ranks()
     elif args.scrape_jornada is not None:
         cmd_scrape_jornada(args.scrape_jornada, league=args.league)

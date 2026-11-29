@@ -1164,6 +1164,10 @@ class SurebetDaemon:
 
 
 def main():
+    raise SystemExit(
+        "El monitor antic de PreddiccionsLliga està desactivat. "
+        "Fes servir l'agent independent de SurebetMonitor."
+    )
     parser = argparse.ArgumentParser(description="Surebet Daemon - Monitoratge automàtic d'arbitratge esportiu.")
     parser.add_argument("--once", action="store_true", help="Executa un sol cicle i finalitza.")
     parser.add_argument("--interval", type=int, default=None, help="Sobresriu l'interval d'espera en segons.")
