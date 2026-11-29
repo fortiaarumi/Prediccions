@@ -33,7 +33,11 @@ WEB_DATA_FILE = WEB_DATA_DIR / "data.json"
 from database.db_manager import DatabaseManager
 from scraper.jornada_resolver import JornadaResolver
 from scraper.referee_resolver import RefereeResolver
-from scraper.winamax_scraper import WinamaxScraper
+from scraper.winamax_scraper import (
+    WinamaxScraper,
+    has_current_cycle_winamax_result,
+    has_fresh_winamax_1x2,
+)
 from engine.match_predictor import MatchPredictor
 from engine.value_bet_engine import ValueBetEngine
 from engine.combo_bet_engine import ComboBetEngine
@@ -1227,24 +1231,43 @@ class WebDataExporter:
             odds_b365 = {}
             bet_analysis = {"value_bets": []}
             w_has_1x2 = False
+            m_key = f"{h_id}_{a_id}"
+            preloaded_odds = (existing_match_odds or {}).get(m_key)
 
             if not is_finished and not is_live_match and not match_is_past:
-                odds = self.winamax.get_match_odds(home_data["name"], away_data["name"], competition_id=competition_id)
-                if (not odds.get("matched")) and existing_match_odds:
-                    m_key = f"{h_id}_{a_id}"
-                    if m_key in existing_match_odds:
-                        odds = existing_match_odds[m_key]
+                if has_current_cycle_winamax_result(preloaded_odds):
+                    odds = preloaded_odds
+                else:
+                    fetched_odds = self.winamax.get_match_odds(
+                        home_data["name"], away_data["name"], competition_id=competition_id
+                    )
+                    odds = fetched_odds
+                    if not fetched_odds.get("matched") and preloaded_odds:
+                        # La còpia web anterior no té una captura verificable:
+                        # només es conserva com a dada obsoleta, mai com a quota activa.
+                        odds = dict(preloaded_odds)
+                        odds.update(
+                            is_stale=True,
+                            freshness="UNKNOWN",
+                            freshness_reason="previous_export_without_capture_timestamp",
+                            lookup_status="MATCHED_STALE",
+                            fetch_status=fetched_odds.get("fetch_status"),
+                            fetch_error=fetched_odds.get("fetch_error"),
+                            diagnostics=fetched_odds.get("diagnostics") or {},
+                        )
 
             else:
-                if existing_match_odds:
-                    m_key = f"{h_id}_{a_id}"
-                    if m_key in existing_match_odds:
-                        odds = existing_match_odds[m_key]
+                if preloaded_odds:
+                    odds = dict(preloaded_odds)
+                    if not has_fresh_winamax_1x2(odds):
+                        odds.update(
+                            is_stale=True,
+                            freshness="UNKNOWN",
+                            freshness_reason="previous_export_without_capture_timestamp",
+                            lookup_status="MATCHED_STALE",
+                        )
 
-            w_has_1x2 = bool(
-                odds and odds.get("matched") and not odds.get("is_stale")
-                and (odds.get("1X2") or {}).get("1")
-            )
+            w_has_1x2 = has_fresh_winamax_1x2(odds)
 
             # Les alertes indiquen només disponibilitat/frescor de Winamax.
             if not is_finished and not is_live_match and not match_is_past:
@@ -3147,7 +3170,14 @@ class WebDataExporter:
             audit_stats[cid] = stat
         return audit_stats
 
-    def export_all(self, ingested_matches=None, evaluated_combos=None, new_combos=None, force_combos: bool = False) -> Path:
+    def export_all(
+        self,
+        ingested_matches=None,
+        evaluated_combos=None,
+        new_combos=None,
+        force_combos: bool = False,
+        preloaded_winamax_odds: Optional[Dict[str, Any]] = None,
+    ) -> Path:
         """Executa la canalització completa i genera 'web/data/data.json'."""
         print("\n" + "=" * 75)
         print("   🌐 EXPORTANT DADES PER A L'APP WEB (VERCEL) · data.json")
@@ -3199,10 +3229,18 @@ class WebDataExporter:
                                     "cards": pm.get("odds_cards_winamax", {}),
                                     "double_chance": pm.get("odds_dc_winamax", {}),
                                     "url": pm.get("url_winamax", "https://www.winamax.es"),
-                                    "cached_value_bets": cached_value_bets
+                                    "cached_value_bets": cached_value_bets,
+                                    "is_stale": True,
+                                    "freshness": "UNKNOWN",
+                                    "freshness_reason": "previous_export_without_capture_timestamp",
+                                    "lookup_status": "MATCHED_STALE",
                                 }
             except Exception as e:
                 print(f"   [!] Error llegint memòria cau prèvia de {WEB_DATA_FILE}: {e}")
+
+        for match_key, odds in (preloaded_winamax_odds or {}).items():
+            if has_current_cycle_winamax_result(odds):
+                existing_match_odds[str(match_key)] = odds
 
         all_referee_updates = []
         seen_referee_match_ids: set = set()  # Per deduplicar dins de la mateixa execució

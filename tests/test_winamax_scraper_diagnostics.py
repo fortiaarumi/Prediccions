@@ -2,7 +2,12 @@ import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from scraper.winamax_scraper import WinamaxScraper, extract_preloaded_state
+from scraper.winamax_scraper import (
+    WinamaxScraper,
+    extract_preloaded_state,
+    has_current_cycle_winamax_result,
+    has_fresh_winamax_1x2,
+)
 
 
 def _state(
@@ -58,6 +63,34 @@ def test_preloaded_state_reports_missing_matches_and_bad_html():
     state, error = extract_preloaded_state("<html>challenge</html>")
     assert state is None
     assert error == "PRELOADED_STATE_ABSENT"
+
+
+def test_only_current_captured_winamax_quotes_are_reusable():
+    fresh = {
+        "matched": True,
+        "is_stale": False,
+        "freshness": "FRESH",
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "fetch_status": "FETCHED",
+        "lookup_status": "MATCHED_WITH_1X2",
+        "1X2": {"1": 2.1, "X": 3.2, "2": 3.4},
+    }
+    previous_export = {
+        "matched": True,
+        "1X2": {"1": 2.1, "X": 3.2, "2": 3.4},
+    }
+    assert has_fresh_winamax_1x2(fresh) is True
+    assert has_fresh_winamax_1x2(previous_export) is False
+    assert has_fresh_winamax_1x2({**fresh, "is_stale": True}) is False
+    assert has_current_cycle_winamax_result(fresh) is True
+    failed_lookup = {
+        "fetch_status": "BLOCKED",
+        "fetch_error": "BLOCKED_HTTP_403",
+        "lookup_status": "SOURCE_UNAVAILABLE",
+        "matched": False,
+    }
+    assert has_current_cycle_winamax_result(failed_lookup) is True
+    assert has_current_cycle_winamax_result(previous_export) is False
 
 
 def test_http_403_is_reported_without_retry():

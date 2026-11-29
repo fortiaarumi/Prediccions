@@ -206,6 +206,35 @@ def extract_preloaded_state(html: str) -> Tuple[Optional[Dict[str, Any]], str]:
         return state, "missing_or_empty_matches"
     return state, "ok"
 
+
+def has_fresh_winamax_1x2(odds: Any) -> bool:
+    """True només per a 1X2 complet, atribuït a Winamax i amb captura fresca."""
+    if not isinstance(odds, dict):
+        return False
+    if odds.get("matched") is not True or odds.get("is_stale") is not False:
+        return False
+    if odds.get("freshness") != "FRESH" or not odds.get("captured_at"):
+        return False
+    market = odds.get("1X2")
+    if not isinstance(market, dict) or any(market.get(k) is None for k in ("1", "X", "2")):
+        return False
+    try:
+        return all(float(market[k]) > 1.0 for k in ("1", "X", "2"))
+    except (TypeError, ValueError):
+        return False
+
+
+def has_current_cycle_winamax_result(odds: Any) -> bool:
+    """Detecta qualsevol resultat d'una cerca feta en aquesta execució."""
+    return (
+        isinstance(odds, dict)
+        and isinstance(odds.get("lookup_status"), str)
+        and bool(odds["lookup_status"])
+        and isinstance(odds.get("fetch_status"), str)
+        and bool(odds["fetch_status"])
+    )
+
+
 class WinamaxScraper:
     def __init__(
         self,

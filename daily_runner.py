@@ -702,6 +702,24 @@ def run_daily_autonomous_check(force: bool = False):
     else:
         pipeline_warnings.append(f"Prediccions: {prediction_errors} lligues han fallat.")
 
+    # Compartir totes les consultes Winamax d'aquesta execució amb les fases
+    # posteriors: també les fallides, per no repetir una petició bloquejada.
+    from scraper.winamax_scraper import has_current_cycle_winamax_result
+
+    current_cycle_winamax_odds = {}
+
+    def _remember_current_cycle_winamax(match):
+        home = match.get("home_team")
+        away = match.get("away_team")
+        home_id = match.get("home_team_id") or (home.get("id") if isinstance(home, dict) else None)
+        away_id = match.get("away_team_id") or (away.get("id") if isinstance(away, dict) else None)
+        odds = match.get("odds_winamax") or match.get("odds") or {}
+        if home_id and away_id and has_current_cycle_winamax_result(odds):
+            current_cycle_winamax_odds[f"{home_id}_{away_id}"] = odds
+
+    for match in all_predicted_matches:
+        _remember_current_cycle_winamax(match)
+
     # -----------------------------------------------------------------
     # FASE 4: COMBINADES DEL DIA (SUITE DE 6 COMBINADES DIÀRIES)
     # -----------------------------------------------------------------
@@ -756,8 +774,12 @@ def run_daily_autonomous_check(force: bool = False):
         cid = comp_meta["id"]
         if not any(m.get('competition_id') == cid for m in all_today_matches):
             try:
-                pred_data = exporter.get_upcoming_predictions(cid)
+                pred_data = exporter.get_upcoming_predictions(
+                    cid,
+                    existing_match_odds=current_cycle_winamax_odds,
+                )
                 for m in pred_data.get("matches", []):
+                    _remember_current_cycle_winamax(m)
                     if _norm_date(m.get("date", "")) == today_iso:
                         k = _get_match_key(m)
                         if k not in today_match_keys:
@@ -827,12 +849,14 @@ def run_daily_autonomous_check(force: bool = False):
     export_succeeded = False
     try:
         from engine.web_data_exporter import WebDataExporter
+
         exporter = WebDataExporter(db=db)
         exported_path = exporter.export_all(
             ingested_matches=all_newly_ingested_matches,
             evaluated_combos=all_evaluated_combos,
             new_combos=all_new_combos,
-            force_combos=False
+            force_combos=False,
+            preloaded_winamax_odds=current_cycle_winamax_odds,
         )
         print(f"   [+] Web actualitzada amb èxit: {exported_path}")
         export_succeeded = True
