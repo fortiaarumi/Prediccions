@@ -17,7 +17,7 @@
   "CHAMPIONSHIP": {
     "last_predicted_jornada": 11,
     "last_predicted_date": "2026-10-17",
-    "last_scraped_jornada": 17
+    "last_scraped_jornada": 18
   },
   "BUNDESLIGA": {
     "last_predicted_jornada": 7,
@@ -34,55 +34,55 @@
     "last_predicted_date": "2026-10-19",
     "last_scraped_jornada": 12
   },
-  "updated_at": "2026-11-29T11:20:22.038764",
+  "updated_at": "2026-11-29T15:46:51.094745",
   "pipeline_status": {
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "08:23, 15:23 i 00:23 BCN (06:23, 13:23 i 22:23 UTC)",
     "status": "PARTIAL",
-    "last_run_timestamp": "2026-11-29T11:19:42.773062",
+    "last_run_timestamp": "2026-11-29T15:46:51.094663+00:00",
     "last_success_timestamp": "2026-10-25T12:05:07.729707+00:00",
-    "duration_seconds": null,
+    "duration_seconds": 220.16,
     "last_attempt_status": "PARTIAL",
-    "last_attempt_timestamp": "2026-11-29T11:19:42.773062",
-    "last_error": "29/11: la suite di combinades ha prodotto 0/6 perché mancavano quote Winamax valide nei ranghi richiesti; alcuni PDF di predicció hanno fallit pel bullet Unicode de Helvetica, corregit localment però encara pendent de desplegament.",
+    "last_attempt_timestamp": "2026-11-29T15:43:10.934950+00:00",
+    "last_error": "Combinades diàries: 0/6; SAFE: No hi ha quotes Winamax vàlides per a dos partits diferents.; SEMI: No hi ha quotes Winamax vàlides per a dos partits diferents.; RISKY: No hi ha quotes Winamax vàlides per a dos partits diferents.",
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
-        "status": "UNKNOWN",
-        "last_success": "2026-10-25T12:03:10+00:00",
-        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
+        "status": "COMPLETED",
+        "last_success": "2026-11-29T15:45:54.186578+00:00",
+        "details": "Resultats i Elo revisats per a 7 lligues; 5 partits nous ingerits."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
-        "status": "UNKNOWN",
-        "last_success": "2026-10-25T12:03:25+00:00",
-        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
+        "status": "COMPLETED",
+        "last_success": "2026-11-29T15:45:54.186578+00:00",
+        "details": "Resultats i Elo revisats per a 7 lligues; 5 partits nous ingerits."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
-        "status": "UNKNOWN",
-        "last_success": "2026-10-25T12:03:45+00:00",
-        "details": "L’estat antic no conserva el resultat de la darrera execució; es registrarà amb la instrumentació nova."
+        "status": "COMPLETED",
+        "last_success": "2026-11-29T15:45:54.387011+00:00",
+        "details": "Designacions CTA/PGMOL comprovades per a 7 lligues."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
-        "status": "PARTIAL",
-        "last_success": "2026-10-25T12:04:15+00:00",
-        "details": "L’execució del 29/11 ha trobat partits programats, però alguns informes PDF han fallit per un caràcter Unicode de Helvetica. La correcció ja és al codi local; pendent de publicar-la."
+        "status": "COMPLETED",
+        "last_success": "2026-11-29T15:45:54.387035+00:00",
+        "details": "Prediccions processades per a 0 lligues amb les quotes disponibles."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
         "status": "PARTIAL",
         "last_success": "2026-10-25T12:04:50+00:00",
-        "details": "Suite del 29/11: 0/6. No hi havia quotes Winamax vàlides suficients; els intervals de quota no s’han relaxat."
+        "details": "Suite del dia: 0/6 combinades; quotes únicament de Winamax. SAFE: No hi ha quotes Winamax vàlides per a dos partits diferents.; SEMI: No hi ha quotes Winamax vàlides per a dos partits diferents.; RISKY: No hi ha quotes Winamax vàlides per a dos partits diferents."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-11-29T11:19:42.773062",
-        "details": "data.json exportat el 29/11; les tres combinades del 23/11 conserven l’estat LOST."
+        "last_success": "2026-11-29T15:46:51.094638+00:00",
+        "details": "data.json s'ha exportat i preserva els historials existents."
       }
     }
   }
