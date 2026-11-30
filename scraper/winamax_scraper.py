@@ -453,6 +453,20 @@ class WinamaxScraper:
             return "INVALID_PAYLOAD"
         return "INVALID_OR_UNAVAILABLE"
 
+    @staticmethod
+    def _fetch_football_feed(url: str) -> Tuple[Optional[Dict[str, Any]], Optional[str], Optional[int]]:
+        """Retry one empty football index once; never retry an explicit block/rate limit."""
+        state, error, status = WinamaxScraper._fetch_preloaded_state(url)
+        if error != "missing_or_empty_matches":
+            return state, error, status
+
+        # A successful HTTP response can still contain an empty preloaded index.
+        # A single bounded retry can recover a transient origin response without
+        # extending cache freshness or accepting an incomplete feed.
+        print("[!] Winamax ha retornat un índex de futbol buit; reintent únic.")
+        time.sleep(0.5)
+        return WinamaxScraper._fetch_preloaded_state(url)
+
     def save_cache(self, tid: str, state: Dict[str, Any], captured_at: Optional[str] = None) -> Path:
         """Desa la memòria cau amb l'embolcall oficial de metadades UTC."""
         cache_file = self.cache_dir / f"winamax_cache_tid_{tid}.json"
@@ -876,7 +890,7 @@ class WinamaxScraper:
                 if not self._football_feed_attempted:
                     self._football_feed_attempted = True
                     if not self.offline:
-                        parsed_state, fetch_error, _http_status = self._fetch_preloaded_state(base_tournament_url)
+                        parsed_state, fetch_error, _http_status = self._fetch_football_feed(base_tournament_url)
                 else:
                     # No repetir la consulta al feed si una primera resposta ha
                     # estat buida, temporalment invàlida o bloquejada.

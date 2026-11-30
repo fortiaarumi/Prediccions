@@ -511,6 +511,7 @@ def run_daily_autonomous_check(force: bool = False):
     referee_waiting = 0
     daily_generated_count: Optional[int] = None
     daily_unavailable_reasons: Dict[str, str] = {}
+    frozen_daily_result = None
 
     now = datetime.now()
 
@@ -724,23 +725,8 @@ def run_daily_autonomous_check(force: bool = False):
     # FASE 4: COMBINADES DEL DIA (SUITE DE 6 COMBINADES DIÀRIES)
     # -----------------------------------------------------------------
     print("\n[*] FASE 4: Processament i avaluació de les Combinades del Dia...")
-    today_iso = now.strftime("%Y-%m-%d")
+    today_iso = now_madrid.date().isoformat()
     combo_engine = ComboBetEngine()
-
-    def _norm_date(d_val):
-        if not d_val: return ""
-        dc = str(d_val).strip().split(" ")[0]
-        if "." in dc:
-            p = dc.split(".")
-            if len(p) == 3:
-                if len(p[2]) == 4: return f"{p[2]}-{p[1].zfill(2)}-{p[0].zfill(2)}"
-                elif len(p[0]) == 4: return f"{p[0]}-{p[1].zfill(2)}-{p[2].zfill(2)}"
-        elif "-" in dc:
-            p = dc.split("-")
-            if len(p) == 3:
-                if len(p[2]) == 4: return f"{p[2]}-{p[1].zfill(2)}-{p[0].zfill(2)}"
-                elif len(p[0]) == 4: return f"{p[0]}-{p[1].zfill(2)}-{p[2].zfill(2)}"
-        return dc
 
     # Obtenir tots els partits d'avui de totes les 7 competicions (no només les que s'han predit en aquest cicle)
     from engine.web_data_exporter import WebDataExporter, COMPETITIONS_META
@@ -764,7 +750,7 @@ def run_daily_autonomous_check(force: bool = False):
     all_today_matches = []
     today_match_keys = set()
     for m in all_predicted_matches:
-        if _norm_date(m.get("date", "")) == today_iso:
+        if exporter._normalize_date_iso(m.get("date", "")) == today_iso:
             k = _get_match_key(m)
             if k not in today_match_keys:
                 today_match_keys.add(k)
@@ -780,7 +766,7 @@ def run_daily_autonomous_check(force: bool = False):
                 )
                 for m in pred_data.get("matches", []):
                     _remember_current_cycle_winamax(m)
-                    if _norm_date(m.get("date", "")) == today_iso:
+                    if exporter._normalize_date_iso(m.get("date", "")) == today_iso:
                         k = _get_match_key(m)
                         if k not in today_match_keys:
                             today_match_keys.add(k)
@@ -791,7 +777,7 @@ def run_daily_autonomous_check(force: bool = False):
     today_matches = all_today_matches
 
     if not today_matches and all_predicted_matches:
-        earliest_dates = sorted(list({_norm_date(m.get("date", "")) for m in all_predicted_matches if m.get("date")}))
+        earliest_dates = sorted(list({exporter._normalize_date_iso(m.get("date", "")) for m in all_predicted_matches if m.get("date")}))
         print(f"   • Avui ({today_iso}) no hi ha partits programats. Propers dies amb partits: {', '.join(earliest_dates[:3])}")
     elif today_matches:
         comps_today = set(m.get("competition_id") for m in today_matches if m.get("competition_id"))
@@ -803,6 +789,8 @@ def run_daily_autonomous_check(force: bool = False):
             print(f"   [*] Cercant fins a 6 combinades per a {today_iso} (quotes Winamax disponibles)...")
             db.delete_daily_combos_for_date(today_iso)
             daily_suite = combo_engine.generate_daily_combos_suite(today_matches)
+            frozen_daily_result = {"date": today_iso, "diagnostics": daily_suite.get("diagnostics"),
+                                   "unavailable_reasons": daily_suite.get("unavailable_reasons", {})}
             daily_unavailable_reasons = dict(daily_suite.get("unavailable_reasons") or {})
             for idx, sc in enumerate(daily_suite.get("safe", []), 1):
                 if sc and sc.get("legs"):
@@ -857,6 +845,7 @@ def run_daily_autonomous_check(force: bool = False):
             new_combos=all_new_combos,
             force_combos=False,
             preloaded_winamax_odds=current_cycle_winamax_odds,
+            frozen_daily_result=frozen_daily_result,
         )
         print(f"   [+] Web actualitzada amb èxit: {exported_path}")
         export_succeeded = True

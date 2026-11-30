@@ -91,8 +91,11 @@ const ProfileLedger = (() => {
   }
   function openSurebet(key) {
     const a=window.arbitrageRegistry[key];
+    if (!a || !isPublishedSurebetCurrent(a, Date.now())) { renderArbitrage(); return; }
+    const {amount,mode}=simSettings(a);
+    const simulation=simulateStakes(a,amount,mode);
     open('surebet',a.id||[a.date,a.matchup,a.market_name,a.legs.map(l=>[l.bookmaker,l.selection])],a.matchup,a,
-      a.legs.map(l=>ticket(l.bookmaker,l.selection,l.odd)));
+      a.legs.map((l,i)=>({...ticket(l.bookmaker,l.selection,l.odd),stake:simulation?.roundStakes[i] ?? ''})));
   }
   function edit(id) {draft=structuredClone(rows.find(r=>r.id===id));editor();}
   function options(map,current) {return Object.entries(map).map(([k,v])=>`<option value="${esc(k)}" ${k===current?'selected':''}>${esc(v)}</option>`).join('');}

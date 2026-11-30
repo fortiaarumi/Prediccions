@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import bisect
 import itertools
+import math
 import re
 import unicodedata
 from collections import Counter
@@ -259,6 +260,8 @@ class ComboBetEngine:
             self._is_void_selection(leg)
             or status in {"WON", "LOST", "SETTLED", "FINISHED", "ABANDONED", "POSTPONED", "SUSPENDED"}
             or leg.get("provenance") == "UNVERIFIED_ODDS"
+            or leg.get("is_stale") is True
+            or leg.get("freshness") in {"STALE", "UNKNOWN"}
             or leg.get("unverified") is True
             or leg.get("is_verified") is False
             or leg.get("market_format") == "ASIAN_2WAY"
@@ -577,7 +580,7 @@ class ComboBetEngine:
         """Signatura immutable del conjunt de seleccions d'una combinada."""
         return frozenset(self._get_leg_key(l) for l in legs)
 
-    def _extract_all_match_markets(self, predicted_matches: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _extract_all_match_markets(self, predicted_matches: List[Dict[str, Any]], diagnostics=None) -> List[Dict[str, Any]]:
         """
         Extreu tots els mercats vàlids amb quotes reals i verificades per a cada partit.
         Suporta tant prediccions completes com objectes amb `odds_winamax` o `single_markets`.
@@ -617,33 +620,47 @@ class ComboBetEngine:
 
             single_markets = p.get("markets") or bet_analysis.get("single_markets") or p.get("value_bets", [])
 
+            feed = p.get("odds_winamax") or odds_info
+            # Explicit source failures invalidate even flattened prices copied earlier.
+            blocked = feed.get("matched") is False or feed.get("is_stale") or feed.get("freshness") in {"STALE", "UNKNOWN"}
+            if blocked or self._is_unavailable_candidate(p) or p.get("is_suspended"):
+                if diagnostics is not None:
+                    diagnostics["discarded_prepared"] += len(single_markets)
+                    diagnostics["excluded_matches"].append({
+                        "matchup": matchup,
+                        "lookup": feed.get("lookup_status"),
+                        "freshness": feed.get("freshness"),
+                        "error": feed.get("fetch_error"),
+                        "reason": "Font o partit no disponible",
+                    })
+                continue
+
             valid_markets = []
             seen_leg_names = set()
 
             # A) Aprofitar mercats ja preparats si existeixen
             if single_markets:
                 for m in single_markets:
-                    odd = float(m.get("bookie_odd") or 0.0)
-                    prob = float(m.get("model_prob") or 0.0)
+                    winamax_odd = m.get("bookie_odd_winamax")
+                    try:
+                        odd = float(winamax_odd if winamax_odd is not None else m.get("bookie_odd") or 0)
+                        prob = float(m.get("model_prob") or 0)
+                    except (TypeError, ValueError):
+                        continue
                     if self._is_unavailable_candidate(m):
                         continue
                     if m.get("category") == "Córners" and (m.get("market_type") == "EXACT" or "exact" in str(m.get("name", "")).lower()):
                         continue
-                    if odd <= 1.01 or prob <= 0:
+                    if not math.isfinite(odd) or odd <= 1.01 or not 0 < prob <= 100:
                         continue
 
                     source = str(m.get("bookie") or m.get("provenance") or "").strip().upper()
-                    winamax_odd = m.get("bookie_odd_winamax")
                     if source and "WINAMAX" not in source:
                         continue
                     if not source and winamax_odd is None:
                         # Una quota genèrica sense procedència no és una quota
                         # Winamax verificable i no pot entrar al pipeline.
                         continue
-                    if winamax_odd is not None:
-                        odd = float(winamax_odd)
-                        if odd <= 1.01:
-                            continue
 
                     name_k = (m.get("name") or m.get("selection_name") or "").strip().lower()
                     if name_k in seen_leg_names:
@@ -660,6 +677,9 @@ class ComboBetEngine:
                     item["provenance"] = "WINAMAX"
                     item["is_verified"] = True
                     valid_markets.append(item)
+
+            if diagnostics is not None:
+                diagnostics["discarded_prepared"] += len(single_markets) - len(valid_markets)
 
             # B) Si no tenia single_markets preparats, extreure directament de les quotes oficials del partit
             if not valid_markets:
@@ -712,6 +732,11 @@ class ComboBetEngine:
                 if b_n_odd and float(b_n_odd) > 1.01 and p_bn > 0:
                     valid_markets.append({"name": "Ambdós Equips Marquen (BTTS No)", "category": "BTTS", "bookie_odd": float(b_n_odd), "model_prob": p_bn, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
+            if diagnostics is not None and not valid_markets:
+                diagnostics["excluded_matches"].append({
+                    "matchup": matchup, "lookup": feed.get("lookup_status"), "freshness": feed.get("freshness"),
+                    "error": feed.get("fetch_error"), "reason": "Sense seleccions Winamax amb quota i probabilitat vàlides",
+                })
             if valid_markets:
                 for market in valid_markets:
                     market.setdefault("home_team_id", p.get("home_team_id"))
@@ -1092,29 +1117,19 @@ class ComboBetEngine:
         - 2 Combinades Arriscades (cuota 29.00 - 31.00)
         Ordenades DINS de cada categoria exclusivament per probabilitat conjunta descendent: #1 >= #2.
         """
-        if not matches or len(matches) < 2:
-            return {
-                "safe": [], "semi": [], "risky": [],
-                "safe_combo": self.calculate_combo_summary([], "Combinada Segura"),
-                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada"),
-                "unavailable_reasons": {
-                    "SAFE": "Calen quotes Winamax vàlides de com a mínim dos partits diferents.",
-                    "SEMI": "Calen quotes Winamax vàlides de com a mínim dos partits diferents.",
-                    "RISKY": "Calen quotes Winamax vàlides de com a mínim dos partits diferents."
-                }
-            }
-
-        mms = self._extract_all_match_markets(matches)
+        diagnostics = {"discarded_prepared": 0, "excluded_matches": []}
+        mms = self._extract_all_match_markets(matches or [], diagnostics)
+        diagnostics["matches_with_odds"] = len(mms)
+        diagnostics["matches_count"] = len(mms) + len(diagnostics["excluded_matches"])
+        diagnostics["eligible_selections"] = sum(len(m["markets"]) for m in mms)
         if len(mms) < 2:
+            reason = f"Només {len(mms)} de {diagnostics['matches_count']} partits amb seleccions Winamax vàlides. Calen dos partits diferents."
             return {
                 "safe": [], "semi": [], "risky": [],
                 "safe_combo": self.calculate_combo_summary([], "Combinada Segura"),
                 "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada"),
-                "unavailable_reasons": {
-                    "SAFE": "No hi ha quotes Winamax vàlides per a dos partits diferents.",
-                    "SEMI": "No hi ha quotes Winamax vàlides per a dos partits diferents.",
-                    "RISKY": "No hi ha quotes Winamax vàlides per a dos partits diferents."
-                }
+                "diagnostics": diagnostics,
+                "unavailable_reasons": dict.fromkeys(("SAFE", "SEMI", "RISKY"), reason),
             }
 
         # 1. SAFE (2.00 - 3.00)
@@ -1150,6 +1165,7 @@ class ComboBetEngine:
             "safe_combo": safe_list[0] if safe_list else safe_1,
             "risky_combo": risky_list[0] if risky_list else risky_1,
             "unavailable_reasons": unavailable_reasons,
+            "diagnostics": diagnostics,
             "optimization": {
                 "method": "exhaustive_distinct_match_combinations",
                 "objective": "joint_model_probability",
@@ -1216,23 +1232,13 @@ class ComboBetEngine:
             "LIGUE1": "Ligue 1",
             "SERIEA": "Serie A"
         }
-        comp_names = [comp_map.get(c, c) for c in comps]
+        comp_names = sorted(comp_map.get(c, c) for c in comps)
 
         if len(day_matches) == 1:
             m_title = day_matches[0].get("matchup") or "Partit Únic"
-            return {
-                "has_matches": True,
-                "matches_count": 1,
-                "league_note": f"Partit únic d'avui: {m_title} · No es poden generar combinades ordinàries amb menys de 2 partits diferents.",
-                "safe": [], "semi": [], "risky": [],
-                "safe_combo": self.calculate_combo_summary([], "Combinada Segura"),
-                "risky_combo": self.calculate_combo_summary([], "Combinada Arriscada"),
-                "unavailable_reasons": {
-                    "SAFE": "Calen dos partits diferents i només n'hi ha un.",
-                    "SEMI": "Calen dos partits diferents i només n'hi ha un.",
-                    "RISKY": "Calen dos partits diferents i només n'hi ha un."
-                }
-            }
+            suite = self.generate_full_combos_suite(day_matches)
+            suite.update(has_matches=True, matches_count=1, league_note=f"Partit únic d’avui: {m_title}. No es poden generar combinades ordinàries amb menys de dos partits diferents.")
+            return suite
 
         is_multi = len(comps) > 1
         suite = self.generate_full_combos_suite(day_matches, is_multi=is_multi, require_positive_ev=False)

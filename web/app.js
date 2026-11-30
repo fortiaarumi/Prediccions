@@ -925,18 +925,12 @@ function setupSurebetAgentControls() {
 
           // 3. Oportunitats actives
           const vUrl = `${window.SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/v_active_surebets?select=*`;
+          const snapshotRequest = ++opportunityRequest;
           const vResp = await fetch(vUrl, { headers, cache: 'no-store' });
           if (vResp.ok) {
             const vData = await vResp.json();
             if (appData && appData.arbitrage) {
-              const realData = (vData || []).filter(item => {
-                if (item.is_synthetic === true || item.is_synthetic === 'true') return false;
-                if (item.bookmakers && Array.isArray(item.bookmakers) && item.bookmakers.some(b => b && b.is_synthetic)) return false;
-                return true;
-              }).map(mapSupabaseSurebetRow);
-              appData.arbitrage.surebets = realData.filter(m => m.profit_pct > 0);
-              appData.arbitrage.near_arbs = realData.filter(m => m.profit_pct <= 0);
-              renderArbitrage();
+              applyOpportunityRows(vData, snapshotRequest);
             }
           }
         } else if (isDevBridgeExplicitlyEnabled()) {
@@ -1068,14 +1062,12 @@ function setupSurebetAgentControls() {
 
           // Recarregar oportunitats actives des de Supabase
           const vUrl = `${window.SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/v_active_surebets?select=*`;
+          const snapshotRequest = ++opportunityRequest;
           const vResp = await fetch(vUrl, { headers: edgeHeaders, cache: 'no-store' });
           if (vResp.ok) {
             const vData = await vResp.json();
             if (appData && appData.arbitrage) {
-              const mapped = (vData || []).filter(r => !r.is_synthetic).map(mapSupabaseSurebetRow);
-              appData.arbitrage.surebets = mapped.filter(m => m.profit_pct > 0);
-              appData.arbitrage.near_arbs = mapped.filter(m => m.profit_pct <= 0);
-              renderArbitrage();
+              applyOpportunityRows(vData, snapshotRequest);
             }
           }
           if (stateElem) stateElem.textContent = `Completada (${cloudResult.credits_spent || 0} crèdits consumits)`;
@@ -1264,7 +1256,7 @@ function switchTab(tabId) {
     window.ProfileLedger?.refresh();
   }
 
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({top:0, behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
 }
 
 async function loadData() {
@@ -2064,12 +2056,22 @@ try {
   }
 } catch { /* Les preferències també funcionen en memòria. */ }
 
-function simKey(a) {
+function legIdentity(leg) {
+  return JSON.stringify([leg.bookmaker, leg.selection_code || leg.outcome || leg.selection,
+    leg.selection_line ?? null, leg.settlement_key ?? null]);
+}
+
+function legacySimKey(a) {
   return a.id || JSON.stringify([a.matchup, a.date, a.competition || a.competition_id, a.market_name, a.phase]);
 }
 
+function simKey(a) {
+  if (a.id) return a.id;
+  return JSON.stringify([legacySimKey(a), a.sport, a.market_key, (a.legs || []).map(legIdentity).sort()]);
+}
+
 function simSettings(a) {
-  const own = a && simPrefs.cards[simKey(a)];
+  const own = a && (simPrefs.cards[simKey(a)] || simPrefs.cards[legacySimKey(a)]);
   return {
     amount: validAmount(own?.amount) ? own.amount : simPrefs.amount,
     mode: ['decimal', 'integer'].includes(own?.mode) ? own.mode : simPrefs.mode
@@ -2123,7 +2125,7 @@ function updateSim(area, editing) {
   const arb = card && window.arbitrageRegistry[card.dataset.arbKey];
   const { amount, mode } = simSettings(arb);
   const number = area.querySelector('[data-sim="amount"]');
-  if (editing !== number) number.value = amount;
+  if (editing !== number && number.valueAsNumber !== amount) number.value = amount;
   const range = area.querySelector('[data-sim="range"]');
   range.max = Math.max(500, amount);
   range.value = amount;
@@ -2131,11 +2133,12 @@ function updateSim(area, editing) {
   if (!arb) return;
   const result = simulateStakes(arb, amount, mode);
   const eur = n => n == null ? '—' : n.toLocaleString('ca-ES', {style:'currency', currency:'EUR'});
-  card.querySelectorAll('.stake-val').forEach((e,i) => e.textContent = eur(result?.roundStakes[i]));
-  card.querySelectorAll('.return-val').forEach((e,i) => e.textContent = eur(result?.scenarioTotalReturns[i]));
-  card.querySelector('[data-total]').textContent = eur(result?.bankroll);
-  card.querySelector('[data-profit]').textContent = eur(result?.netProfit);
-  card.querySelector('[data-roi]').textContent = result ? result.profitPct.toLocaleString('ca-ES', {maximumFractionDigits:2}) + ' %' : '—';
+  const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  card.querySelectorAll('.stake-val').forEach((el,i) => setText(el, eur(result?.roundStakes[i])));
+  card.querySelectorAll('.return-val').forEach((el,i) => setText(el, eur(result?.scenarioTotalReturns[i])));
+  setText(card.querySelector('[data-total]'), eur(result?.bankroll));
+  setText(card.querySelector('[data-profit]'), eur(result?.netProfit));
+  setText(card.querySelector('[data-roi]'), result ? result.profitPct.toLocaleString('ca-ES', {maximumFractionDigits:2}) + ' %' : '—');
   card.querySelector('.arb-summary-stats').dataset.gain = result?.isPositive || false;
   card.querySelector('.btn-copy-arb').disabled = !result;
 }
@@ -2168,7 +2171,7 @@ function setupArbSimulation() {
     else root.querySelectorAll('.sim-controls').forEach(el => updateSim(el, target));
   });
   root.addEventListener('focusout', ({target}) => {
-    if (target.dataset.sim === 'amount') updateSim(target.closest('.sim-controls'));
+    if (target.dataset.sim === 'amount' && target.isConnected) updateSim(target.closest('.sim-controls'));
   });
 }
 
@@ -2618,6 +2621,7 @@ function copyArbitrageInstructions(arbKey) {
   const arb = window.arbitrageRegistry[arbKey];
   if (!arb) return;
 
+  if (!isPublishedSurebetCurrent(arb, Date.now())) { renderArbitrage(); return; }
   const { amount, mode } = simSettings(arb);
   const simulation = simulateStakes(arb, amount, mode);
   if (!simulation) return;
@@ -2843,6 +2847,48 @@ function renderPipelineStatus() {
 window.renderPipelineStatus = renderPipelineStatus;
 
 let arbitrageExpiryTimer = null;
+
+// Keep native disclosure, input and pointer state when the feed changes order.
+function moveCardNode(parent, node, before) {
+  if (parent.moveBefore && parent.isConnected && node.isConnected) parent.moveBefore(node, before);
+  else parent.insertBefore(node, before);
+}
+
+function syncCardContent(current, next) {
+  if (current.nodeType === Node.TEXT_NODE) {
+    if (current.data !== next.data) current.data = next.data;
+    return;
+  }
+  if (current.matches('.sim-controls, .odds-change, .stake-val, .return-val, [data-total], [data-profit], [data-roi]')) return;
+  for (const attr of Array.from(current.attributes)) {
+    if (!next.hasAttribute(attr.name) && !['open', 'data-gain', 'disabled'].includes(attr.name)) current.removeAttribute(attr.name);
+  }
+  for (const attr of next.attributes) {
+    if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
+  }
+  if (current.classList.contains('arb-legs-container')) {
+    const byKey = new Map(Array.from(current.children, el => [el.dataset.legKey, el]));
+    let before = current.firstElementChild;
+    for (const incoming of Array.from(next.children)) {
+      const key = incoming.dataset.legKey;
+      const leg = byKey.get(key) || incoming;
+      if (leg !== incoming) syncCardContent(leg, incoming);
+      if (leg !== before) moveCardNode(current, leg, before);
+      before = leg.nextElementSibling;
+      byKey.delete(key);
+    }
+    byKey.forEach(leg => leg.remove());
+    return;
+  }
+  const children = Array.from(next.childNodes);
+  children.forEach((child, index) => {
+    const old = current.childNodes[index];
+    if (!old) current.append(child);
+    else if (old.nodeName !== child.nodeName) old.replaceWith(child);
+    else syncCardContent(old, child);
+  });
+  while (current.childNodes.length > children.length) current.lastChild.remove();
+}
 
 function renderArbitrage() {
   clearTimeout(arbitrageExpiryTimer);
@@ -3173,7 +3219,7 @@ function renderArbitrage() {
   const seenKeys = new Set();
   const rawUniqueSurebets = [];
   for (const s of allSurebetSources) {
-    const k = `${simKey(s)}::${s.market_name}::${(s.legs || []).map(l => `${l.bookmaker}@${l.odd}`).join('|')}`;
+    const k = simKey(s);
     if (!seenKeys.has(k)) {
       seenKeys.add(k);
       rawUniqueSurebets.push(s);
@@ -3214,8 +3260,12 @@ function renderArbitrage() {
         .map(a => canonicalSport(a.sport))
         .filter(Boolean)
     )).sort((a,b) => sportLabel(a).localeCompare(sportLabel(b), 'ca'));
-    fSportEl.innerHTML = '<option value="all">Tots els esports</option>' +
+    const sportOptions = '<option value="all">Tots els esports</option>' +
       sportsSet.map(sp => `<option value="${escapeHtml(sp)}">${escapeHtml(sportLabel(sp))}</option>`).join('');
+    if (fSportEl._optionMarkup !== sportOptions) {
+      fSportEl.innerHTML = sportOptions;
+      fSportEl._optionMarkup = sportOptions;
+    }
     if (sportsSet.includes(prevSport)) fSportEl.value = prevSport;
   }
   const fBookie = fBookieEl ? fBookieEl.value : 'all';
@@ -3294,14 +3344,13 @@ function renderArbitrage() {
   const oppsVal = document.getElementById('surebet-job-opps');
   if (oppsVal) oppsVal.textContent = `${totalActiveWindowOpps} actives (≤30m)`;
 
-  const activeControl = document.activeElement?.closest('[data-arb-key] [data-sim]');
-  const activeArb = activeControl && window.arbitrageRegistry[activeControl.closest('[data-arb-key]').dataset.arbKey];
-  window.arbitrageRegistry = {};
+  const focused = document.activeElement;
+  const interacting = focused?.closest('[data-arb-key]') || document.querySelector('.arb-card details[open]');
+  const scroll = interacting && {x: window.scrollX, y: window.scrollY};
+  const cards = new Map(Array.from(document.querySelectorAll('.arb-card[data-arb-key]'), card => [card.dataset.arbKey, card]));
+  window.arbitrageRegistry = Object.create(null);
 
-  function renderCard(arb, idx, tierType) {
-    const arbKey = `arb_${idx}_${tierType}`;
-    window.arbitrageRegistry[arbKey] = arb;
-
+  function renderCard(arb, arbKey, tierType) {
     const legs = arb.legs || [];
     const theoreticalRoi = Number(arb.profit_pct || 0);
     const legAges = (arb._dynamicFreshness || computeDynamicFreshness(arb)).legAges || [];
@@ -3325,13 +3374,13 @@ function renderArbitrage() {
         : `<span class="btn-arb-leg btn-arb-leg-disabled" title="No hi ha enllaç directe disponible">Sense enllaç directe</span>`;
 
       return `
-        <div class="arb-leg-box">
+        <div class="arb-leg-box" data-leg-key="${escapeHtml(legIdentity(leg))}">
           <div class="arb-leg-top">
             <span class="arb-bookie-tag ${op.tagClass}">${op.name}</span>
             <span class="arb-leg-odd">@${Number(leg.odd).toFixed(2)}</span>
           </div>
           <div class="arb-leg-selection">${escapeHtml(leg.selection)}</div>
-          <details class="leg-details"><summary>Imports i enllaç</summary><div class="arb-leg-metrics">
+          <div class="arb-leg-metrics">
             <div class="arb-leg-mitem">
               <span class="arb-m-label">Aposta:</span>
               <span class="arb-m-val stake-val">—</span>
@@ -3341,6 +3390,7 @@ function renderArbitrage() {
               <span class="arb-m-val return-val">—</span>
             </div>
           </div>
+          <details class="leg-details"><summary>Imports i enllaç</summary>
           <div class="arb-leg-time-footer" style="font-size: 10.5px; color: var(--text-muted); margin-top: 4px; display: flex; justify-content: space-between;">
             <span>🕒 Captura: ${legCapTimeStr}</span>
             <span>(${legAgeStr})</span>
@@ -3361,6 +3411,7 @@ function renderArbitrage() {
           <div class="arb-badge-container">
             <div class="arb-roi-highlight"><span>ROI teòric</span><strong>${theoreticalRoi > 0 ? '+' : ''}${theoreticalRoi.toLocaleString('ca-ES',{maximumFractionDigits:2})} %</strong></div>
             <span class="arb-badge ${badgeClass}">${badgeText}</span>
+            <span class="odds-change" role="status" hidden>Quotes actualitzades</span>
           </div>
         </div>
 
@@ -3373,7 +3424,7 @@ function renderArbitrage() {
           <div class="arb-summary-stats">
 
             <div class="arb-summary-item"><span class="arb-sum-lbl">Desemborsament</span><strong data-total></strong></div>
-            <div class="arb-summary-item"><span class="arb-sum-lbl">Benefici mínim</span><strong data-profit></strong></div>
+            <div class="arb-summary-item"><span class="arb-sum-lbl">Benefici mínim simulat</span><strong data-profit></strong></div>
             <div class="arb-summary-item"><span class="arb-sum-lbl">ROI efectiu</span><strong data-roi></strong></div>
           </div>
           <div class="arb-card-actions">
@@ -3387,70 +3438,65 @@ function renderArbitrage() {
     `;
   }
 
-  // Nivell 1: Surebets Verificades Recentment (≤60s)
-  if (verifiedFreshSurebets.length === 0) {
-    containerSurebets.innerHTML = `
-      <div class="empty-jornada-state" style="grid-column: 1/-1; text-align: center; padding: 36px 20px; background: rgba(17, 24, 39, 0.45); border: 1px dashed rgba(255,255,255,0.12); border-radius: var(--radius-md);">
-        <span style="font-size: 36px; display: block; margin-bottom: 8px;">⚡</span>
-        <h3 style="font-size: 17px; color: var(--text-primary); margin-bottom: 6px;">No hi ha surebets verificades recentment (≤60s)</h3>
-        <p style="color: var(--text-muted); max-width: 520px; margin: 0 auto; font-size: 13px;">
-          El motor només mostra com a verificades les oportunitats amb quotes capturades en els darrers 60 segons i amb decalatge ≤30s entre les cases.
-        </p>
-      </div>
-    `;
-  } else {
-    containerSurebets.innerHTML = verifiedFreshSurebets.map((arb, i) => renderCard(arb, i, 'fresh')).join('');
-  }
-
-  // Nivell 2: Surebets Potencialment Desactualitzades (1–5 min)
-  if (containerStale) {
-    if (potentiallyStaleSurebets.length === 0) {
-      if (staleHeader) staleHeader.style.display = 'none';
-      containerStale.style.display = 'none';
-      containerStale.innerHTML = '';
-    } else {
-      if (staleHeader) staleHeader.style.display = 'flex';
-      containerStale.style.display = 'grid';
-      containerStale.innerHTML = potentiallyStaleSurebets.map((arb, i) => renderCard(arb, i, 'stale')).join('');
+  const priceSignature = arb => JSON.stringify(arb.legs.map(l => [legIdentity(l), l.odd]).sort());
+  function renderGroup(container, rows, tier, header, emptyText) {
+    if (!container) return;
+    if (header) {
+      header.style.display = rows.length ? 'flex' : 'none';
+      container.style.display = rows.length ? 'grid' : 'none';
+    }
+    const empty = container.querySelector(':scope > .empty-jornada-state');
+    if (rows.length) empty?.remove();
+    let position = container.firstElementChild;
+    for (const arb of rows) {
+      const key = 'arb_' + encodeURIComponent(simKey(arb)).replace(/'/g, '%27');
+      if (window.arbitrageRegistry[key]) continue;
+      window.arbitrageRegistry[key] = arb;
+      const markup = renderCard(arb, key, tier);
+      let card = cards.get(key);
+      if (!card || card._lastMarkup !== markup) {
+        const template = document.createElement('template');
+        template.innerHTML = markup.trim();
+        const incoming = template.content.firstElementChild;
+        if (card) syncCardContent(card, incoming);
+        else card = incoming;
+        card._lastMarkup = markup;
+      }
+      const prices = priceSignature(arb);
+      if (card._prices && card._prices !== prices) card.querySelector('.odds-change').hidden = false;
+      card._prices = prices;
+      if (card !== position) moveCardNode(container, card, position);
+      position = card.nextElementSibling;
+      cards.delete(key);
+      updateSim(card.querySelector('.sim-controls'), focused);
+    }
+    if (!rows.length && emptyText && !empty) {
+      const placeholder = document.createElement('p');
+      placeholder.className = 'empty-jornada-state';
+      placeholder.textContent = emptyText;
+      container.append(placeholder);
     }
   }
 
-  // Nivell 3: Surebets Històriques Recents (5–30 min)
-  if (containerHistorical) {
-    if (recentHistoricalSurebets.length === 0) {
-      if (historicalHeader) historicalHeader.style.display = 'none';
-      containerHistorical.style.display = 'none';
-      containerHistorical.innerHTML = '';
-    } else {
-      if (historicalHeader) historicalHeader.style.display = 'flex';
-      containerHistorical.style.display = 'grid';
-      containerHistorical.innerHTML = recentHistoricalSurebets.map((arb, i) => renderCard(arb, i, 'historical')).join('');
-    }
-  }
-
-  // Nivell 4: Near-Arbs (Marge Estret)
-  if (containerNear) {
-    if (nearArbs.length === 0) {
-      containerNear.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 24px;">No hi ha partits en monitorització d'estretor de marge.</p>`;
-    } else {
-      containerNear.innerHTML = nearArbs.map((arb, i) => renderCard(arb, i, 'near')).join('');
-    }
-  }
-  const expiries = Object.values(window.arbitrageRegistry)
-    .map(arb => Date.parse(arb.expires_at || ''))
-    .filter(expiry => Number.isFinite(expiry));
+  renderGroup(containerSurebets, verifiedFreshSurebets, 'fresh', null,
+    'Sense captures recents verificades. Calen quotes de totes les cases dins dels darrers 60 s i un decalatge màxim de 30 s.');
+  renderGroup(containerStale, potentiallyStaleSurebets, 'stale', staleHeader);
+  renderGroup(containerHistorical, recentHistoricalSurebets, 'historical', historicalHeader);
+  renderGroup(containerNear, nearArbs, 'near', null, 'Sense partits amb marge estret.');
+  cards.forEach(card => card.remove());
+  if (focused?.isConnected && interacting && document.activeElement !== focused) focused.focus({preventScroll:true});
+  if (scroll && interacting.isConnected) window.scrollTo({left: scroll.x, top: scroll.y, behavior:'instant'});
+  const expiries = Object.values(window.arbitrageRegistry).flatMap(arb => {
+    const oldest = Math.min(...arb.legs.map(l => Date.parse(l.captured_at || l.timestamp || l.polled_at)));
+    const windows = [60001, 300001, 1800001];
+    if (arb.source_pipeline === 'WINDOWS_AGENT') windows.push(arb.phase === 'live' ? 15000 : 480000);
+    return [Date.parse(arb.expires_at), ...windows.map(ms => oldest + ms)];
+  }).filter(expiry => Number.isFinite(expiry) && expiry > nowMs);
   if (expiries.length) {
     arbitrageExpiryTimer = setTimeout(renderArbitrage, Math.max(0, Math.min(...expiries) - Date.now()));
   }
 
-  document.querySelectorAll('[data-arb-key] .sim-controls').forEach(area => {
-    updateSim(area);
-    const arb = window.arbitrageRegistry[area.closest('[data-arb-key]').dataset.arbKey];
-    if (activeArb && simKey(arb) === simKey(activeArb)) {
-      const next = area.querySelector(`[data-sim="${activeControl.dataset.sim}"]`);
-      next.focus({preventScroll:true});
-    }
-  });
+
 }
 window.renderArbitrage = renderArbitrage;
 
@@ -3510,6 +3556,23 @@ function mapSupabaseSurebetRow(row) {
   };
 }
 
+let opportunityRequest = 0;
+let lastAppliedOpportunityRequest = 0;
+
+function applyOpportunityRows(rows, request) {
+  if (request < lastAppliedOpportunityRequest || !Array.isArray(rows)) return;
+  lastAppliedOpportunityRequest = request;
+  const mapped = rows.filter(row => !row.is_synthetic && !(Array.isArray(row.bookmakers) && row.bookmakers.some(leg => leg?.is_synthetic)))
+    .map(mapSupabaseSurebetRow);
+  // A full active-view snapshot supersedes every freshness bucket in the static export.
+  Object.assign(appData.arbitrage, {
+    surebets: mapped.filter(row => row.profit_pct > 0),
+    near_arbs: mapped.filter(row => row.profit_pct <= 0),
+    verified_fresh_surebets: [], potentially_stale_surebets: [], recent_historical_surebets: [], stale_surebets: []
+  });
+  renderArbitrage();
+}
+
 async function syncSurebetMonitorFromSupabase() {
   if (!window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url || !window.SUPABASE_CONFIG.userJwt) return;
   const base = window.SUPABASE_CONFIG.url.replace(/\/$/, '');
@@ -3519,6 +3582,7 @@ async function syncSurebetMonitorFromSupabase() {
     'Authorization': `Bearer ${window.SUPABASE_CONFIG.userJwt}`
   };
   try {
+    const snapshotRequest = ++opportunityRequest;
     const [stResp, vResp, qResp] = await Promise.all([
       fetch(`${base}/rest/v1/surebet_monitor_state?select=*&order=updated_at.desc&limit=1`, { headers, cache: 'no-store' }),
       fetch(`${base}/rest/v1/v_active_surebets?select=*`, { headers, cache: 'no-store' }),
@@ -3555,10 +3619,7 @@ async function syncSurebetMonitorFromSupabase() {
     if (vResp.ok) {
       const vRows = await vResp.json();
       if (appData && appData.arbitrage) {
-        const mapped = (vRows || []).filter(r => !r.is_synthetic).map(mapSupabaseSurebetRow);
-        appData.arbitrage.surebets = mapped.filter(m => m.profit_pct > 0);
-        appData.arbitrage.near_arbs = mapped.filter(m => m.profit_pct <= 0);
-        renderArbitrage();
+        applyOpportunityRows(vRows, snapshotRequest);
       }
     }
   } catch (err) {
@@ -3719,7 +3780,7 @@ function renderCombos() {
       }
 
       const hasMatches = dayData.has_matches !== false && (dayData.matches_count == null || dayData.matches_count > 0);
-      const dateFormatted = dayData.date_formatted || targetDate;
+      const dateFormatted = escapeHtml(dayData.formatted_date || dayData.date_formatted || targetDate);
       const leagueNote = dayData.league_note || '';
 
       if (!hasMatches) {
@@ -3757,8 +3818,21 @@ function renderCombos() {
       };
       const categoryLabels = { SAFE: 'Segures', SEMI: 'Semi', RISKY: 'Risky' };
       const unavailableReasons = dayData.unavailable_reasons || {};
+      const diag = dayData.diagnostics;
+      const lookupLabels = {SOURCE_UNAVAILABLE:'Font indisponible', NO_MATCH_ASSOCIATED:'Partit sense correspondència',
+        NO_EVENTS_FOR_COMPETITION:'Sense esdeveniments de la competició', MATCHED_STALE:'Captura caducada'};
+      const describeExclusion = m => [lookupLabels[m.lookup] || m.reason, m.freshness === 'STALE' ? 'memòria cau caducada' : '',
+        m.error || m.lookup].filter(Boolean).join(' · ');
+      const coverage = diag ? `<div class="combo-coverage">
+        <strong>${Number(diag.matches_with_odds)} de ${Number(diag.matches_count)} partits amb quotes vàlides</strong>
+        <span>${Number(diag.eligible_selections)} seleccions aptes · ${Number(diag.discarded_prepared)} candidats preparats descartats</span>
+        ${diag.excluded_matches?.length ? `<details><summary>Diagnòstic per partit</summary><ul>${diag.excluded_matches.map(m =>
+          `<li><strong>${escapeHtml(m.matchup)}</strong> · ${escapeHtml(describeExclusion(m))}</li>`
+        ).join('')}</ul></details>` : ''}
+      </div>` : '';
       const missingCategories = Object.keys(categoryCounts).filter(code => categoryCounts[code] < 2);
-      const unavailableHtml = missingCategories.length ? `
+      const scheduled = targetDate > (dailySuite.today_date || activeDate);
+      const unavailableHtml = !scheduled && missingCategories.length ? `
         <div class="empty-jornada-state" role="status" style="margin: 0 0 16px; padding: 14px 16px; border: 1px solid rgba(245, 158, 11, .3); border-radius: var(--radius-md); background: rgba(245, 158, 11, .08);">
           <strong>Suite parcial. Falta alguna combinada desada en una o més categories.</strong>
           <ul style="margin: 8px 0 0; padding-left: 20px; color: var(--text-muted); font-size: 13px;">
@@ -3769,7 +3843,7 @@ function renderCombos() {
           </ul>
         </div>
       ` : '';
-      const emptyCardsHtml = allCards.length ? '' : `
+      const emptyCardsHtml = allCards.length || scheduled ? '' : `
         <div class="empty-jornada-state" style="grid-column: 1 / -1; text-align: center; padding: 24px 16px; color: var(--text-muted);">
           No hi ha combinades guardades per a aquesta data. Es mostren els motius disponibles a sobre.
         </div>
@@ -3779,8 +3853,8 @@ function renderCombos() {
       if (leagueNote) {
         noteHtml = `
           <div style="margin-top: 6px;">
-            <span style="display: inline-flex; align-items: center; gap: 6px; background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.35); color: #93c5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">
-              ℹ️ ${leagueNote}
+            <span style="display: inline-flex; align-items: center; gap: 6px; background: rgba(201, 164, 76, 0.08); border: 1px solid rgba(201, 164, 76, 0.22); color: #d7c698; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">
+              ${escapeHtml(leagueNote)}
             </span>
           </div>
         `;
@@ -3802,6 +3876,7 @@ function renderCombos() {
             </div>
           </div>
 
+          ${coverage}
           ${unavailableHtml}
           <div class="combos-grid">
             ${emptyCardsHtml}

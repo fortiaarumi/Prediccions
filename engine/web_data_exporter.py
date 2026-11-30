@@ -21,6 +21,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 import os
 import json
+from zoneinfo import ZoneInfo
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Tuple
@@ -2255,9 +2256,18 @@ class WebDataExporter:
             "unavailable_reasons": combos_data.get("unavailable_reasons", {})
         }
 
-    def _normalize_date_iso(self, d_str: str) -> str:
+    @staticmethod
+    def _normalize_date_iso(d_str: str) -> str:
         if not d_str:
             return ""
+        try:
+            stamp = datetime.fromisoformat(str(d_str).strip().replace("Z", "+00:00"))
+        except ValueError:
+            pass
+        else:
+            if stamp.tzinfo:
+                stamp = stamp.astimezone(ZoneInfo("Europe/Madrid"))
+            return stamp.date().isoformat()
         d_clean = str(d_str).strip().split(" ")[0]
         if "." in d_clean:
             parts = d_clean.split(".")
@@ -2330,24 +2340,26 @@ class WebDataExporter:
         self,
         all_predicted_matches_flat: List[Dict[str, Any]],
         previous_data: Optional[Dict[str, Any]] = None,
-        force_regenerate: bool = False
+        force_regenerate: bool = False,
+        frozen_daily_result: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
         Retorna la Suite Oficial de 6 Combinades del Dia (2 Segures, 2 Semi, 2 Arriscades):
         - Avalua tots els partits que es disputen el mateix dia natural.
         - Si un dia no hi ha partits: especifica clarament que no hi ha partits.
         - Si juguen només partits d'una lliga: ho especifica clarament.
-        - Si juga només 1 partit: elabora combinades multimerkat d'aquell partit (Bet Builder).
+        - Amb un sol partit, informa que calen dos esdeveniments diferents.
         - PERSISTÈNCIA ESTRICTA: Un cop generades per a una data (ex: a la 1 del matí),
           NO es sobreescriuen si el model es torna a executar al migdia o la tarda!
         """
-        now = datetime.now()
+        now = datetime.now(ZoneInfo("Europe/Madrid"))
         today_iso = now.strftime("%Y-%m-%d")
         previous_data = previous_data or {}
 
         # 1. Trobar totes les dates candidates (avui, partits programats, combinades guardades)
         candidate_dates = {today_iso}
 
+        fixture_timestamps = {}
         # Dates des de la BD
         with self.db.get_connection() as conn:
             c = conn.cursor()
@@ -2356,6 +2368,7 @@ class WebDataExporter:
                 iso_d = self._normalize_date_iso(r[0])
                 if iso_d and len(iso_d) == 10:
                     candidate_dates.add(iso_d)
+                    fixture_timestamps.setdefault(iso_d, []).append(r[0])
 
         # Dates des de les combinades de la BD
         for d in self.db.get_all_daily_combo_dates():
@@ -2413,16 +2426,17 @@ class WebDataExporter:
             existing_matchup_keys = {_extract_m_key(m) for m in day_matches}
             with self.db.get_connection() as conn:
                 c = conn.cursor()
-                c.execute("""
+                timestamps = fixture_timestamps.get(target_date, [])
+                placeholders = ", ".join("?" for _ in timestamps) or "NULL"
+                c.execute(f"""
                     SELECT m.*, th.name as home_name, ta.name as away_name
                     FROM matches m
                     JOIN teams th ON m.home_team_id = th.id
                     JOIN teams ta ON m.away_team_id = ta.id
-                    WHERE (substr(m.date_time, 7, 4) || '-' || substr(m.date_time, 4, 2) || '-' || substr(m.date_time, 1, 2) = ?
-                       OR substr(m.date_time, 1, 10) = ?)
+                    WHERE m.date_time IN ({placeholders})
                       AND m.competition_id IN ('LALIGA', 'PREMIER', 'HYPERMOTION', 'CHAMPIONSHIP', 'BUNDESLIGA', 'LIGUE1', 'SERIEA')
                     ORDER BY m.date_time ASC
-                """, (target_date, target_date))
+                """, timestamps)
                 db_m_rows = [dict(r) for r in c.fetchall()]
 
                 for mr in db_m_rows:
@@ -2478,7 +2492,7 @@ class WebDataExporter:
                 has_m = len(day_matches) > 0
                 if has_m:
                     c_list_str = f" ({', '.join(comp_names)})" if comp_names else ""
-                    l_note = f"Partits programats: {len(day_matches)}{c_list_str}. Les 6 combinades oficials del dia es generaran el mateix dia al primer pipeline (08:23h), un cop confirmades les designacions arbitrals oficials i les quotes definitives."
+                    l_note = f"Partits programats: {len(day_matches)}{c_list_str}. Les combinades s’avaluaran el dia dels partits amb les quotes Winamax disponibles."
                 else:
                     l_note = "Sense partits programats per a aquest dia a cap de les 7 lligues."
 
@@ -2503,6 +2517,10 @@ class WebDataExporter:
             previous_day = previous_data.get("daily_combos", {}).get("by_date", {}).get(target_date, {})
             unavailable_reasons = dict(previous_day.get("unavailable_reasons") or {})
 
+            diagnostics = previous_day.get("diagnostics")
+            if target_date < today_iso and not existing_daily and diagnostics and not any(previous_day.get(k) for k in ("safe", "semi", "risky")):
+                by_date[target_date] = previous_day
+                continue
             has_matches = (len(day_matches) > 0 or len(existing_daily) > 0)
 
             # Determinar nota de lliga
@@ -2537,6 +2555,9 @@ class WebDataExporter:
                 and not is_single_match_residue
             )
             if has_valid_suite:
+                if frozen_daily_result and frozen_daily_result.get("date") == target_date:
+                    diagnostics = frozen_daily_result.get("diagnostics")
+                    unavailable_reasons = dict(frozen_daily_result.get("unavailable_reasons") or {})
                 # 3. Ja existien: avaluar progrés en viu sense sobreescriure les seleccions
                 for c in existing_daily:
                     legs_evaluated = []
@@ -2768,6 +2789,7 @@ class WebDataExporter:
                 semi_list = [format_and_save_daily_combo(c, idx) for idx, c in enumerate(combos_data.get("semi", []), 1) if c]
                 risky_list = [format_and_save_daily_combo(c, idx) for idx, c in enumerate(combos_data.get("risky", []), 1) if c]
                 unavailable_reasons = dict(combos_data.get("unavailable_reasons") or {})
+                diagnostics = combos_data.get("diagnostics")
 
             for category, found in (("SAFE", len(safe_list)), ("SEMI", len(semi_list)), ("RISKY", len(risky_list))):
                 if found >= 2 or category in unavailable_reasons:
@@ -2792,12 +2814,13 @@ class WebDataExporter:
                 "safe": [c for c in safe_list if c],
                 "semi": [c for c in semi_list if c],
                 "risky": [c for c in risky_list if c],
-                "unavailable_reasons": unavailable_reasons
+                "unavailable_reasons": unavailable_reasons,
+                **({"diagnostics": diagnostics} if diagnostics else {}),
             }
 
         # Keep published historical snapshots after fixtures leave the calendar window.
         for date, snapshot in previous_data.get("daily_combos", {}).get("by_date", {}).items():
-            if date < today_iso and date not in by_date and any(snapshot.get(k) for k in ("safe", "semi", "risky")):
+            if date < today_iso and date not in by_date and (snapshot.get("diagnostics") or any(snapshot.get(k) for k in ("safe", "semi", "risky"))):
                 by_date[date] = snapshot
         sorted_dates = sorted(by_date)
 
@@ -3177,6 +3200,7 @@ class WebDataExporter:
         new_combos=None,
         force_combos: bool = False,
         preloaded_winamax_odds: Optional[Dict[str, Any]] = None,
+        frozen_daily_result: Optional[Dict[str, Any]] = None,
     ) -> Path:
         """Executa la canalització completa i genera 'web/data/data.json'."""
         print("\n" + "=" * 75)
@@ -3414,7 +3438,10 @@ class WebDataExporter:
 
         # 2. Combinades del Dia (Suite de 6 combinades del dia per a totes les dates)
         print("[*] Generant i avaluant les Combinades del Dia...")
-        daily_combos = self.get_daily_combos_suite(all_predicted_matches_flat, previous_data=previous_data, force_regenerate=force_combos)
+        daily_combos = self.get_daily_combos_suite(
+            all_predicted_matches_flat, previous_data=previous_data, force_regenerate=force_combos,
+            frozen_daily_result=frozen_daily_result,
+        )
         combos["DAILY"] = daily_combos
 
 

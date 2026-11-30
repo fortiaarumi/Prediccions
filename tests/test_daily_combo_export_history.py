@@ -96,3 +96,27 @@ def test_partial_daily_history_exports_terminal_results_and_missing_reasons():
     assert historical["risky"] == []
     assert historical["unavailable_reasons"] == reasons
     assert all(leg["status"] != "PENDING" for combo in historical["safe"] + historical["semi"] for leg in combo["legs"])
+
+
+def test_export_preserves_failure_evidence_after_empty_matchday(monkeypatch):
+    from datetime import datetime
+    import engine.web_data_exporter as module
+
+    class Matchday(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 30, 8, tzinfo=tz)
+
+    monkeypatch.setattr(module, "datetime", Matchday)
+    exporter = WebDataExporter.__new__(WebDataExporter)
+    exporter.db = _HistoricalComboDB("2026-11-30", [])
+    exporter.db.delete_daily_combos_for_date = lambda _: None
+    exporter.combo_engine = ComboBetEngine()
+    fixtures = [{"match_id": str(i), "matchup": f"Home {i} vs Away {i}", "date": "30.11.2026 18:00",
+                 "odds_winamax": {"matched": False, "lookup_status": "SOURCE_UNAVAILABLE"}} for i in range(4)]
+    data = exporter.get_daily_combos_suite(fixtures)
+    day = data["by_date"]["2026-11-30"]
+    assert day["diagnostics"]["matches_with_odds"] == 0
+    assert day["diagnostics"]["matches_count"] == 4
+    monkeypatch.setattr(Matchday, "now", classmethod(lambda cls, tz=None: cls(2026, 12, 1, 8, tzinfo=tz)))
+    assert exporter.get_daily_combos_suite([], {"daily_combos": data})["by_date"]["2026-11-30"] == day

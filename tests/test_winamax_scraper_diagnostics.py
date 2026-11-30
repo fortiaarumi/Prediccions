@@ -189,6 +189,40 @@ def test_blocked_shared_feed_is_not_requested_again_for_another_competition(tmp_
     assert first["fetch_error"] == second["fetch_error"] == "BLOCKED_HTTP_403"
 
 
+def test_empty_shared_feed_gets_one_bounded_retry_and_recovers(tmp_path):
+    payload = _state()
+    scraper = WinamaxScraper(cache_dir=tmp_path, offline=False)
+    with patch.object(
+        WinamaxScraper,
+        "_fetch_preloaded_state",
+        side_effect=[({"matches": {}}, "missing_or_empty_matches", 200), (payload, None, 200), (payload, None, 200)],
+    ) as fetch, patch("scraper.winamax_scraper.time.sleep") as sleep:
+        odds = scraper.get_match_odds("Real Madrid", "Barcelona", "LALIGA")
+
+    feed_calls = [call for call in fetch.call_args_list if call.args[0] == WINAMAX_FOOTBALL_FEED_URL]
+    assert len(feed_calls) == 2
+    sleep.assert_called_once_with(0.5)
+    assert odds["fetch_status"] == "FETCHED"
+    assert odds["fetch_error"] is None
+    assert odds["matched"] is True
+    assert odds["freshness"] == "FRESH"
+
+
+def test_empty_shared_feed_retry_remains_unavailable_when_both_responses_are_empty(tmp_path):
+    scraper = WinamaxScraper(cache_dir=tmp_path, offline=False)
+    with patch.object(
+        WinamaxScraper,
+        "_fetch_preloaded_state",
+        return_value=({"matches": {}}, "missing_or_empty_matches", 200),
+    ) as fetch, patch("scraper.winamax_scraper.time.sleep"):
+        odds = scraper.get_match_odds("Real Madrid", "Barcelona", "LALIGA")
+
+    assert fetch.call_count == 2
+    assert odds["fetch_status"] == "INVALID_PAYLOAD"
+    assert odds["fetch_error"] == "missing_or_empty_matches"
+    assert odds["matched"] is False
+
+
 def test_alias_matching_and_reversed_provider_order_are_handled(tmp_path):
     # La font publica el local com a competidor 1 i el visitant com a 2;
     # la predicció arriba en l'ordre invers, així que cal invertir 1 i 2.
