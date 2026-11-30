@@ -53,6 +53,8 @@ def run(args):
                 page.route("**/*", intercept)
                 page.goto(base)
                 page.wait_for_function("typeof appData !== 'undefined' && appData?.daily_combos")
+                assert page.evaluate("!window.SUPABASE_CONFIG?.userJwt"), "La prova ha d'executar-se sense una sessió autenticada"
+                assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/rest/v1/surebet_sessions'))"), "No s'ha de consultar la sessió privada sense JWT"
                 page.add_script_tag(path=ROOT/"tests/fixtures/surebet-browser.js")
                 assert "Prediccions" in page.title()
                 if width > 800:

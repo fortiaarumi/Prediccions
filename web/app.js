@@ -608,6 +608,7 @@ function setupSurebetAgentControls() {
         updateOperatorAuthUI(userEmail);
         showToast(`Operador autenticat: ${userEmail}`, "success");
         checkAgentHeartbeat();
+        restoreActiveSessionFromRemote();
 
       } catch (err) {
         if (operatorLoginError) {
@@ -969,7 +970,7 @@ function setupSurebetAgentControls() {
 
   // Restauració de sessions actives existents a Supabase en carregar la pàgina
   async function restoreActiveSessionFromRemote() {
-    if (!window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url) return;
+    if (!window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url || !window.SUPABASE_CONFIG.userJwt) return;
     try {
       const headers = {
         'apikey': window.SUPABASE_CONFIG.publishableKey,
