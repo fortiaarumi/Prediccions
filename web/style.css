@@ -4863,6 +4863,16 @@ body {
 }
 
 /* Legs Container */
+:root {
+  --bookmaker-winamax: #e21b23;
+  --bookmaker-bet365: #168a45;
+  --bookmaker-betfair: #f0ad00;
+  --bookmaker-paf: #67b65e;
+  --bookmaker-jokerbet: #dc5364;
+  --bookmaker-betway: #c5c9ce;
+  --bookmaker-williamhill: #229bd3;
+}
+
 .arb-legs-container {
   display: flex;
   flex-direction: column;
@@ -4881,8 +4891,31 @@ body {
   transition: border-color 0.2s ease;
 }
 
+#section-surebets .arb-card .arb-leg-box[data-bookmaker] {
+  --bookmaker-accent: #94a3b8;
+  border-inline-start: 2px solid var(--bookmaker-accent);
+}
+
+#section-surebets .arb-card .arb-leg-box[data-bookmaker="winamax"] { --bookmaker-accent: var(--bookmaker-winamax); }
+#section-surebets .arb-card .arb-leg-box[data-bookmaker="bet365"] { --bookmaker-accent: var(--bookmaker-bet365); }
+#section-surebets .arb-card .arb-leg-box[data-bookmaker="betfair"] { --bookmaker-accent: var(--bookmaker-betfair); }
+#section-surebets .arb-card .arb-leg-box[data-bookmaker="paf"] { --bookmaker-accent: var(--bookmaker-paf); }
+#section-surebets .arb-card .arb-leg-box[data-bookmaker="jokerbet"] { --bookmaker-accent: var(--bookmaker-jokerbet); }
+#section-surebets .arb-card .arb-leg-box[data-bookmaker="betway"] { --bookmaker-accent: var(--bookmaker-betway); }
+#section-surebets .arb-card .arb-leg-box[data-bookmaker="williamhill"] { --bookmaker-accent: var(--bookmaker-williamhill); }
+
+#section-surebets .arb-card .arb-leg-box[data-bookmaker] .arb-bookie-tag {
+  color: var(--bookmaker-accent);
+  border-color: color-mix(in srgb, var(--bookmaker-accent) 48%, transparent);
+  background: color-mix(in srgb, var(--bookmaker-accent) 9%, transparent);
+}
+
 .arb-leg-box:hover {
   border-color: rgba(255, 255, 255, 0.12);
+}
+
+#section-surebets .arb-card .arb-leg-box[data-bookmaker]:hover {
+  border-inline-start-color: var(--bookmaker-accent);
 }
 
 .arb-leg-top {

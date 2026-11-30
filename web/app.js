@@ -2264,6 +2264,7 @@ window.normalizeBankroll = normalizeBankroll;
 
 function getOperatorInfo(bookmaker, rawUrl) {
   const b = (bookmaker || '').toLowerCase().trim();
+  let brandKey = 'generic';
   let tagClass = 'arb-tag-generic';
   let icon = '🏷️';
   let name = bookmaker || 'Desconegut';
@@ -2286,6 +2287,7 @@ function getOperatorInfo(bookmaker, rawUrl) {
   }
 
   if (b.includes('paf')) {
+    brandKey = 'paf';
     tagClass = 'arb-tag-bet365';
     icon = '🟢';
     name = 'PAF';
@@ -2293,9 +2295,10 @@ function getOperatorInfo(bookmaker, rawUrl) {
     hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
     actionLabel = hasValidUrl ? 'Apostar a PAF ↗' : 'Sense enllaç directe';
     if (!hasValidUrl) validUrl = '';
-    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel, brandKey };
   }
   if (b.includes('jokerbet')) {
+    brandKey = 'jokerbet';
     tagClass = 'arb-tag-generic';
     icon = '🟡';
     name = 'Jokerbet';
@@ -2303,19 +2306,21 @@ function getOperatorInfo(bookmaker, rawUrl) {
     hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
     actionLabel = hasValidUrl ? 'Apostar a Jokerbet ↗' : 'Sense enllaç directe';
     if (!hasValidUrl) validUrl = '';
-    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel, brandKey };
   }
   if (b.includes('betfair')) {
+    brandKey = 'betfair';
     tagClass = 'arb-tag-generic';
     icon = '🟠';
-    name = 'Betfair SB';
+    name = 'Betfair Sportsbook';
     btnClass = 'btn-arb-leg-generic';
     hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
     actionLabel = hasValidUrl ? 'Apostar a Betfair ↗' : 'Sense enllaç directe';
     if (!hasValidUrl) validUrl = '';
-    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel, brandKey };
   }
   if (b.includes('william')) {
+    brandKey = 'williamhill';
     tagClass = 'arb-tag-betway';
     icon = '🔵';
     name = 'William Hill';
@@ -2323,9 +2328,10 @@ function getOperatorInfo(bookmaker, rawUrl) {
     hasValidUrl = Boolean(validUrl && !isGenericHomepage(validUrl));
     actionLabel = hasValidUrl ? 'Apostar a William Hill ↗' : 'Sense enllaç directe';
     if (!hasValidUrl) validUrl = '';
-    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel };
+    return { tagClass, icon, name, btnClass, validUrl, hasValidUrl, actionLabel, brandKey };
   }
   if (b.includes('winamax')) {
+    brandKey = 'winamax';
     tagClass = 'arb-tag-winamax';
     icon = '🔴';
     name = 'Winamax';
@@ -2339,6 +2345,7 @@ function getOperatorInfo(bookmaker, rawUrl) {
       actionLabel = 'Sense enllaç directe';
     }
   } else if (b.includes('bet365')) {
+    brandKey = 'bet365';
     tagClass = 'arb-tag-bet365';
     icon = '🟢';
     name = 'Bet365';
@@ -2353,6 +2360,7 @@ function getOperatorInfo(bookmaker, rawUrl) {
       actionLabel = 'Sense enllaç directe';
     }
   } else if (b.includes('betway')) {
+    brandKey = 'betway';
     tagClass = 'arb-tag-betway';
     icon = '⚫';
     name = 'Betway';
@@ -2366,6 +2374,7 @@ function getOperatorInfo(bookmaker, rawUrl) {
       actionLabel = 'Sense enllaç directe';
     }
   } else if (b.includes('betfair')) {
+    brandKey = 'betfair';
     tagClass = 'arb-tag-betfair';
     icon = '🟨';
     name = b.includes('sportsbook') ? 'Betfair Sportsbook' : 'Betfair Exchange';
@@ -2415,7 +2424,7 @@ function getOperatorInfo(bookmaker, rawUrl) {
     }
   }
 
-  return { tagClass, icon, name, btnClass, actionLabel, validUrl, hasValidUrl };
+  return { tagClass, icon, name, btnClass, actionLabel, validUrl, hasValidUrl, brandKey };
 }
 window.getOperatorInfo = getOperatorInfo;
 
@@ -3375,7 +3384,7 @@ function renderArbitrage() {
         : `<span class="btn-arb-leg btn-arb-leg-disabled" title="No hi ha enllaç directe disponible">Sense enllaç directe</span>`;
 
       return `
-        <div class="arb-leg-box" data-leg-key="${escapeHtml(legIdentity(leg))}">
+        <div class="arb-leg-box" data-bookmaker="${op.brandKey || 'generic'}" data-leg-key="${escapeHtml(legIdentity(leg))}">
           <div class="arb-leg-top">
             <span class="arb-bookie-tag ${op.tagClass}">${op.name}</span>
             <span class="arb-leg-odd">@${Number(leg.odd).toFixed(2)}</span>
