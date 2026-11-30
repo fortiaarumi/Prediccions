@@ -46,5 +46,3 @@ def test_distinct_1x2_matches_generate_all_categories_with_sufficient_prices():
 def test_offset_kickoffs_use_madrid_calendar_date():
     for stamp in ("2026-11-29T23:30:00Z", "2026-11-30T00:30:00+01:00", "30.11.2026 00:30"):
         assert WebDataExporter._normalize_date_iso(stamp) == "2026-11-30"
-
-\n

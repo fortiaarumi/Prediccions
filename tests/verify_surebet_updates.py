@@ -149,5 +149,3 @@ if __name__ == "__main__":
     parser.add_argument("--diagnosis",action="store_true")
     parser.add_argument("--baseline",action="store_true")
     run(parser.parse_args())
-
-\n
