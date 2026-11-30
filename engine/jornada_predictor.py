@@ -129,7 +129,10 @@ class JornadaPredictor:
             bet_analysis = {"value_bets": [], "single_markets": []}
             odds = {}
             if include_odds:
-                odds = self.winamax.get_match_odds(home_data["name"], away_data["name"], competition_id=comp_id)
+                odds = self.winamax.get_match_odds(
+                    home_data["name"], away_data["name"], competition_id=comp_id,
+                    match_date_time=match_date,
+                )
                 bet_analysis = self.value_engine.analyze_match_betting(match_pred, odds)
 
             match_pred["odds"] = odds

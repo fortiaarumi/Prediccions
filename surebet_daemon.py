@@ -740,7 +740,10 @@ class SurebetDaemon:
             # 3.1 Winamax
             if "winamax" in scrapers_to_run or self.breakers["winamax"].status == "active":
                 try:
-                    w_odds = self.winamax_scraper.get_match_odds(h_name, a_name, competition_id=comp_id, now=now_utc)
+                    w_odds = self.winamax_scraper.get_match_odds(
+                        h_name, a_name, competition_id=comp_id, now=now_utc,
+                        match_date_time=dt_str,
+                    )
                     if w_odds and w_odds.get("matched"):
                         cycle_stats["winamax"]["events"] += 1
                         cnt = 0

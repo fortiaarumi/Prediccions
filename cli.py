@@ -97,7 +97,7 @@ def cmd_predict_match(home: str, away: str, date: str = None, referee_name: str 
 
     # 2. Extracció de Cuotes en Viu de Winamax Espanya
     winamax = WinamaxScraper(headless=True)
-    odds = winamax.get_match_odds(home_data["name"], away_data["name"])
+    odds = winamax.get_match_odds(home_data["name"], away_data["name"], match_date_time=date)
 
     # 3. Anàlisi de Valor Esperat (+EV%) i Apostes Rendibles
     value_engine = ValueBetEngine(kelly_fraction=0.25)

@@ -53,9 +53,21 @@ def test_winamax_extraction_all_markets():
                 "mainBetId": 101,
                 "title": "FC Barcelona - Real Madrid"
             }
-        }
+        },
+        # The tournament index now has to independently verify the fixture
+        # before detailed markets may be returned.
+        "bets": {"101": {"betId": 101, "matchId": 72478654, "outcomes": [1001, 1002, 1003]}},
+        "outcomes": {
+            "1001": {"code": "1"}, "1002": {"code": "x"}, "1003": {"code": "2"}
+        },
+        "odds": {"1001": 2.15, "1002": 3.70, "1003": 3.10},
+        "_metadata": {"source": "winamax", "captured_at": "2026-11-30T12:00:00+00:00"}
     }
     scraper._match_cache["72478654"] = {
+        "_metadata": {
+            "source": "winamax", "match_id": "72478654",
+            "captured_at": "2026-11-30T12:00:00+00:00"
+        },
         "bets": {
             "101": {"betId": 101, "matchId": 72478654, "betTypeCategory": "RESULTAT_DU_MATCH", "betTitle": "1X2", "outcomes": [1001, 1002, 1003]},
             "102": {"betId": 102, "matchId": 72478654, "betTypeCategory": "total de goles", "betTitle": "número total de goles", "outcomes": [1004, 1005]},

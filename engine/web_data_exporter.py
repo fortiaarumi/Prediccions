@@ -1240,7 +1240,8 @@ class WebDataExporter:
                     odds = preloaded_odds
                 else:
                     fetched_odds = self.winamax.get_match_odds(
-                        home_data["name"], away_data["name"], competition_id=competition_id
+                        home_data["name"], away_data["name"], competition_id=competition_id,
+                        match_date_time=match_date,
                     )
                     odds = fetched_odds
                     if not fetched_odds.get("matched") and preloaded_odds:
@@ -2462,7 +2463,11 @@ class WebDataExporter:
 
                         # Només per al dia d'avui es cerquen quotes de mercat per a les combinades diàries
                         if target_date == today_iso and mr.get("status") != "FINISHED":
-                            odds = self.winamax.get_match_odds(mr["home_name"], mr["away_name"], competition_id=mr["competition_id"])
+                            odds = self.winamax.get_match_odds(
+                                mr["home_name"], mr["away_name"],
+                                competition_id=mr["competition_id"],
+                                match_date_time=mr.get("date_time"),
+                            )
                             single_pred["odds"] = odds
                             single_pred["odds_winamax"] = odds
                             single_pred["bet_analysis"] = self.value_engine.analyze_match_betting(single_pred, odds)

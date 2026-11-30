@@ -510,7 +510,7 @@ def test_12_malformed_or_partial_response_never_marks_tournament_fresh(tmp_path)
 
 
 
-def test_13_winamax_partial_response_coverage_drop_rejected(tmp_path):
+def test_13_winamax_partial_response_preserves_complete_cache_and_uses_verified_match(tmp_path, monkeypatch):
     """
     CAS DE PROVA OBLIGATORI (Requisit 2):
     - Un torneig original a la memòria cau té 100 partits amb bets i odds vàlides.
@@ -518,11 +518,11 @@ def test_13_winamax_partial_response_coverage_drop_rejected(tmp_path):
     - Una resposta nova de xarxa només conté 8 partits, però amb 'matches', 'bets' i 'odds'
       no buits i estructuralment vàlids.
     - Comprova que:
-      1. El scraper rebutja la nova captura per cobertura insuficient (8 < 50% de 100).
+      1. La captura nova queda marcada PARTIAL pel seu baix abast conegut.
       2. No renova _metadata["captured_at"].
       3. No sobreescriu la memòria cau anterior a disc (conserva els 100 partits).
-      4. Conserva les quotes antigues i el seu estat de frescor (STALE).
-      5. ValueBetEngine no publica cap value bet d'aquest partit.
+      4. El partit present a la captura nova conserva la seva frescor real.
+      5. Una aposta de valor pot consumir la quota individualment verificada.
     """
     now = datetime(2026, 11, 1, 12, 0, 0, tzinfo=timezone.utc)
     stale_ts = (now - timedelta(hours=4)).isoformat()
@@ -572,6 +572,7 @@ def test_13_winamax_partial_response_coverage_drop_rejected(tmp_path):
     with open(cache_file, "w", encoding="utf-8") as f:
         json.dump(original_tournament_payload, f)
 
+    monkeypatch.setenv("WINAMAX_PARTIAL_FEED_ACCEPTANCE", "1")
     scraper = WinamaxScraper(cache_dir=tmp_path, max_odds_age_hours=2.0)
 
     # 2. Resposta nova amb només 8 partits (però no buits i vàlids)
@@ -606,11 +607,21 @@ def test_13_winamax_partial_response_coverage_drop_rejected(tmp_path):
     # El timestamp global NO s'ha renovat a now
     assert saved_on_disk["_metadata"]["captured_at"] == stale_ts, "El timestamp NO ha de ser renovat per una captura truncada"
 
-    # 4. El partit consultat es manté amb les quotes originals i en estat STALE
+    # 4. La captura parcial no renova el snapshot complet antic; el match
+    #    recuperat i verificat sí que porta el timestamp de la captura nova.
     assert odds_res["matched"] is True
-    assert odds_res["is_stale"] is True
-    assert odds_res["freshness"] == "STALE"
-    assert odds_res["captured_at"] == stale_ts
+    assert odds_res["is_stale"] is False
+    assert odds_res["freshness"] == "FRESH"
+    assert odds_res["feed_integrity"] == "PARTIAL"
+    assert odds_res["diagnostics"]["feed"]["expected_matches"] == 100
+    assert odds_res["diagnostics"]["feed"]["verified_matches"] == 8
+    assert odds_res["1X2"] == {"1": 2.10, "X": 3.30, "2": 3.50}
+
+    # A fixture absent from the partial capture must not inherit the new
+    # capture timestamp or fall back to its old cached price.
+    absent_odds = scraper.get_match_odds("HomeTeam_20", "AwayTeam_20", "LALIGA", now=now)
+    assert absent_odds["matched"] is False
+    assert absent_odds["1X2"] == {}
 
     # 5. ValueBetEngine no publica cap value bet d'aquesta resposta
     engine = ValueBetEngine(kelly_fraction=0.25)
@@ -622,7 +633,7 @@ def test_13_winamax_partial_response_coverage_drop_rejected(tmp_path):
         "corners": {"prob_over_corners": {"over_9_5": 50.0}}
     }
     vb_res = engine.analyze_match_betting(pred, winamax_odds=odds_res, bet365_odds={})
-    assert len(vb_res["value_bets"]) == 0, "Una resposta STALE no ha de generar mai cap value bet"
+    assert len(vb_res["value_bets"]) > 0, "Una quota fresca i individualment verificada pot generar value bet"
 
 
 def test_14_validate_tournament_payload_five_cases():

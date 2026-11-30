@@ -16,11 +16,13 @@ import os
 import re
 import time
 import json
+import math
 import subprocess
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 CACHE_DIR = Path(__file__).parent.parent / "data"
 
@@ -130,6 +132,113 @@ def evaluate_freshness(
         "age_seconds": round(age_s, 2),
         "rejection_reason": "ok"
     }
+
+
+def _usable_odd(value: Any) -> Optional[float]:
+    """Return a decimal price only when it is finite and strictly above one."""
+    try:
+        odd = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return odd if math.isfinite(odd) and odd > 1.0 else None
+
+
+def _is_unavailable(record: Any) -> bool:
+    if not isinstance(record, dict):
+        return True
+    status = str(record.get("status") or "").strip().upper()
+    return (
+        record.get("available") is False
+        or record.get("suspended") is True
+        or record.get("isSuspended") is True
+        or status in {"SUSPENDED", "CLOSED", "CANCELLED", "SETTLED", "VOID"}
+    )
+
+
+def _kickoff_candidates_utc(value: Any) -> list[datetime]:
+    """Interpret a scheduled kickoff without guessing the host's local timezone.
+
+    The match table stores Flashscore epoch values formatted as naive local
+    timestamps. Older rows were generated both on Madrid-local and UTC hosts,
+    so naive values retain both interpretations. Explicit offsets and epochs
+    remain unambiguous. Database timestamps have minute precision; callers
+    compare the provider event in the same UTC minute, never with a fuzzy window.
+    """
+    if value is None or str(value).strip().lower() in {"", "tbd", "pendent", "none", "null", "postponed"}:
+        return []
+    if isinstance(value, (int, float)):
+        try:
+            return [datetime.fromtimestamp(float(value), timezone.utc)]
+        except (ValueError, OverflowError, OSError):
+            return []
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            return [value.astimezone(timezone.utc)]
+        raw = value
+    else:
+        raw_text = str(value).strip()
+        try:
+            parsed = datetime.fromisoformat(raw_text.replace("Z", "+00:00"))
+            if parsed.tzinfo is not None:
+                return [parsed.astimezone(timezone.utc)]
+            raw = parsed
+        except ValueError:
+            parsed = None
+            for fmt in ("%d.%m.%Y %H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+                try:
+                    raw = datetime.strptime(raw_text, fmt)
+                    break
+                except ValueError:
+                    raw = None
+            if raw is None:
+                return []
+    direct = raw.replace(tzinfo=timezone.utc)
+    madrid_candidates = []
+    madrid_zone = ZoneInfo("Europe/Madrid")
+    for fold in (0, 1):
+        localized = raw.replace(tzinfo=madrid_zone, fold=fold)
+        as_utc = localized.astimezone(timezone.utc)
+        # Drop nonexistent wall times during the spring DST jump.
+        if as_utc.astimezone(madrid_zone).replace(tzinfo=None) == raw and as_utc not in madrid_candidates:
+            madrid_candidates.append(as_utc)
+    candidates = [direct]
+    candidates.extend(candidate for candidate in madrid_candidates if candidate not in candidates)
+    return candidates
+
+
+def _provider_kickoff_utc(value: Any) -> Optional[datetime]:
+    try:
+        timestamp = float(value)
+        if timestamp > 100_000_000_000:
+            timestamp /= 1000.0
+        if not math.isfinite(timestamp) or timestamp <= 0:
+            return None
+        return datetime.fromtimestamp(timestamp, timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _market_has_required_selections(title: Any, category: Any, outcomes: list[Any], outcome_data: dict[str, Any]) -> bool:
+    """Check that recognized detailed markets contain their actual result set."""
+    label = " ".join(str(part or "") for part in (category, title)).casefold()
+    labels = [str((outcome_data.get(str(oid)) or {}).get("label") or (outcome_data.get(str(oid)) or {}).get("code") or "").strip().casefold() for oid in outcomes]
+    compact = {re.sub(r"\s+", "", item).replace("-", "") for item in labels}
+    if "doble oportunidad" in label or "double chance" in label:
+        return {"1x", "x2", "12"}.issubset(compact)
+    if "ambos equipos marcan" in label or "both teams to score" in label:
+        return any(x in compact for x in {"sí", "si", "yes"}) and "no" in compact
+    if any(term in label for term in ("total de goles", "goles por equipo", "total córner", "total de córner", "número total de tarjetas")):
+        lines: dict[str, set[str]] = {}
+        for item in labels:
+            normalized = item.replace(",", ".")
+            match = re.search(r"(más|menos|over|under)\s+de\s+(\d+(?:\.\d+)?)", normalized)
+            if match:
+                side = "over" if match.group(1) in {"más", "over"} else "under"
+                lines.setdefault(match.group(2), set()).add(side)
+        return bool(lines) and all(sides == {"over", "under"} for sides in lines.values())
+    if "expulsión" in label or "red card" in label:
+        return any(x in compact for x in {"sí", "si", "yes"}) and "no" in compact
+    return True
 
 WINAMAX_CATEGORY_IDS = {
     "LALIGA": "32",
@@ -264,6 +373,8 @@ class WinamaxScraper:
         force_fresh: bool = False
     ):
         self.headless = headless
+        if force_fresh and not (offline and os.environ.get("PYTEST_CURRENT_TEST")):
+            raise ValueError("force_fresh is restricted to offline pytest cache inspection")
         if db is not None:
             self.db = db
         else:
@@ -287,6 +398,18 @@ class WinamaxScraper:
         )
         self.offline = offline
         self.force_fresh = force_fresh
+        self.partial_feed_acceptance = os.environ.get("WINAMAX_PARTIAL_FEED_ACCEPTANCE", "0").strip() == "1"
+        self.partial_feed_shadow = os.environ.get("WINAMAX_PARTIAL_FEED_SHADOW", "1").strip() == "1"
+
+    @property
+    def force_fresh(self) -> bool:
+        return bool(getattr(self, "_force_fresh", False))
+
+    @force_fresh.setter
+    def force_fresh(self, enabled: bool) -> None:
+        if enabled and not (getattr(self, "offline", False) and os.environ.get("PYTEST_CURRENT_TEST")):
+            raise ValueError("force_fresh is restricted to offline pytest cache inspection")
+        self._force_fresh = bool(enabled)
 
     @staticmethod
     def _resolve_tournament_id(state: Dict[str, Any], competition_id: str) -> Optional[str]:
@@ -572,8 +695,6 @@ class WinamaxScraper:
            - El nombre de partits vàlids de la nova captura ha de ser >= min_coverage_ratio (50%)
              de la línia base esperada.
         """
-        import math
-
         if not isinstance(parsed_state, dict):
             return False, "not_a_dict"
 
@@ -626,7 +747,7 @@ class WinamaxScraper:
                     break
                 try:
                     val_float = float(odd_val)
-                    if math.isnan(val_float) or val_float <= 1.0:
+                    if not math.isfinite(val_float) or val_float <= 1.0:
                         match_odds_valid = False
                         break
                 except (ValueError, TypeError):
@@ -665,6 +786,210 @@ class WinamaxScraper:
                         return False, f"insufficient_coverage: {valid_matches_count} valid matches < threshold {min_threshold} (baseline: {active_existing})"
 
         return True, "ok"
+
+    @staticmethod
+    def assess_tournament_payload(
+        parsed_state: Any,
+        *,
+        expected_match_count: Optional[int] = None,
+        expected_denominator_source: Optional[str] = None,
+        min_valid_matches_ratio: float = 0.80,
+    ) -> Dict[str, Any]:
+        """Assess feed health separately from individually usable fixtures.
+
+        COMPLETE/PARTIAL describes the snapshot, not whether an individual
+        fixture can be used. INVALID is reserved for an unusable root/schema;
+        EMPTY describes a well-shaped response with no fixtures.
+        """
+        result: Dict[str, Any] = {
+            "status": "INVALID",
+            "received_matches": 0,
+            "expected_matches": expected_match_count,
+            "structurally_valid_matches": 0,
+            "verified_matches": 0,
+            "usable_markets": 0,
+            "verified_detailed_markets": 0,
+            "discarded_matches": 0,
+            "discard_reasons": {},
+            "verified_match_ids": [],
+            "received_valid_ratio": None,
+            "expected_coverage_ratio": None,
+            "expected_denominator_known": bool(expected_match_count),
+            "expected_denominator_source": expected_denominator_source,
+        }
+        if not isinstance(parsed_state, dict):
+            result["reason"] = "not_a_dict"
+            return result
+        matches, bets, outcomes, odds = (
+            parsed_state.get("matches"), parsed_state.get("bets"),
+            parsed_state.get("outcomes"), parsed_state.get("odds"),
+        )
+        if not isinstance(matches, dict):
+            result["reason"] = "invalid_matches_container"
+            return result
+        if not matches:
+            result.update(status="EMPTY", reason="missing_or_empty_matches")
+            return result
+        for key, value in (("bets", bets), ("outcomes", outcomes), ("odds", odds)):
+            if not isinstance(value, dict) or not value:
+                result["reason"] = f"missing_or_empty_{key}"
+                return result
+
+        reasons: Dict[str, int] = {}
+        verified = 0
+        usable_markets = 0
+        verified_detailed_markets = 0
+        main_bet_owners: Dict[str, int] = {}
+        outcome_owners: Dict[str, set] = {}
+        for owner_match in matches.values():
+            if isinstance(owner_match, dict) and owner_match.get("mainBetId") is not None:
+                owner_key = str(owner_match["mainBetId"])
+                main_bet_owners[owner_key] = main_bet_owners.get(owner_key, 0) + 1
+        for owner_bet_id, owner_bet in bets.items():
+            if not isinstance(owner_bet, dict):
+                continue
+            owner_outcomes = owner_bet.get("outcomes") or []
+            if isinstance(owner_outcomes, dict):
+                owner_outcomes = owner_outcomes.keys()
+            if isinstance(owner_outcomes, (list, tuple, set)):
+                for owner_outcome_id in owner_outcomes:
+                    outcome_owners.setdefault(str(owner_outcome_id), set()).add(str(owner_bet_id))
+        for match_key, match in matches.items():
+            reason = None
+            if not isinstance(match, dict):
+                reason = "invalid_match_record"
+            else:
+                match_id = match.get("matchId")
+                if match_id is not None and str(match_id) != str(match_key):
+                    reason = "match_id_key_mismatch"
+                elif match.get("mainBetId") is not None and main_bet_owners.get(str(match.get("mainBetId")), 0) > 1:
+                    reason = "duplicate_main_bet_association"
+                elif match.get("matchStart") is not None:
+                    try:
+                        timestamp = float(match["matchStart"])
+                        if not math.isfinite(timestamp) or timestamp <= 0:
+                            reason = "invalid_event_time"
+                    except (TypeError, ValueError, OverflowError):
+                        reason = "invalid_event_time"
+                if reason is None and (not match.get("competitor1Name") or not match.get("competitor2Name")):
+                    reason = "missing_competitor_identity"
+                if reason is None:
+                    bet_id = match.get("mainBetId")
+                    bet = bets.get(str(bet_id)) if bet_id is not None else None
+                    if bet is None and bet_id is not None:
+                        bet = bets.get(bet_id)
+                    if not isinstance(bet, dict):
+                        reason = "missing_main_bet"
+                    elif bet.get("matchId") is not None and str(bet.get("matchId")) != str(match_key):
+                        reason = "bet_match_id_mismatch"
+                    elif _is_unavailable(match) or _is_unavailable(bet):
+                        reason = "match_or_main_market_unavailable"
+                    else:
+                        outcome_ids = bet.get("outcomes") or []
+                        if isinstance(outcome_ids, dict):
+                            outcome_ids = list(outcome_ids.keys())
+                        if not isinstance(outcome_ids, (list, tuple)) or len(outcome_ids) < 2:
+                            reason = "invalid_outcome_list"
+                        elif len({str(outcome_id) for outcome_id in outcome_ids}) != len(outcome_ids):
+                            reason = "duplicate_outcome_ids"
+                        else:
+                            outcome_roles = set()
+                            for outcome_id in outcome_ids:
+                                outcome = outcomes.get(str(outcome_id))
+                                price = _usable_odd(odds.get(str(outcome_id)))
+                                if not isinstance(outcome, dict) or price is None or _is_unavailable(outcome):
+                                    reason = "invalid_or_unavailable_outcome"
+                                    break
+                                if outcome.get("betId") is not None and str(outcome.get("betId")) != str(bet_id):
+                                    reason = "outcome_bet_id_mismatch"
+                                    break
+                                if len(outcome_owners.get(str(outcome_id), set())) > 1:
+                                    reason = "duplicate_outcome_association"
+                                    break
+                                code = str(outcome.get("code") or outcome.get("label") or "").strip().casefold()
+                                role = {
+                                    "1": "home", "home": "home", "local": "home",
+                                    "x": "draw", "draw": "draw", "empate": "draw",
+                                    "2": "away", "away": "away", "visitor": "away", "visitante": "away",
+                                }.get(code)
+                                if role:
+                                    outcome_roles.add(role)
+                            if reason is None:
+                                # Main market must be recognizable as a complete 1X2.
+                                # We cannot infer market semantics from prices alone.
+                                if len(outcome_ids) != 3 or outcome_roles != {"home", "draw", "away"}:
+                                    reason = "main_market_not_complete_1x2"
+                                else:
+                                    verified += 1
+                                    usable_markets += 1
+                                    result["verified_match_ids"].append(str(match_key))
+                                    market_ids = set()
+                                    linked_ids = match.get("bets") or []
+                                    if isinstance(linked_ids, dict):
+                                        market_ids.update(str(key) for key in linked_ids)
+                                    elif isinstance(linked_ids, (list, tuple, set)):
+                                        market_ids.update(str(key) for key in linked_ids)
+                                    market_ids.update(
+                                        str(candidate_id) for candidate_id, candidate in bets.items()
+                                        if isinstance(candidate, dict) and str(candidate.get("matchId") or "") == str(match_key)
+                                    )
+                                    for detailed_id in market_ids - {str(bet_id)}:
+                                        detailed_bet = bets.get(str(detailed_id)) or bets.get(detailed_id)
+                                        if not isinstance(detailed_bet, dict) or _is_unavailable(detailed_bet):
+                                            continue
+                                        if detailed_bet.get("matchId") is not None and str(detailed_bet.get("matchId")) != str(match_key):
+                                            continue
+                                        detailed_outcomes = detailed_bet.get("outcomes") or []
+                                        if isinstance(detailed_outcomes, dict):
+                                            detailed_outcomes = list(detailed_outcomes.keys())
+                                        if not isinstance(detailed_outcomes, (list, tuple)) or len(detailed_outcomes) < 2:
+                                            continue
+                                        if len({str(oid) for oid in detailed_outcomes}) != len(detailed_outcomes):
+                                            continue
+                                        valid_detail = True
+                                        for detailed_oid in detailed_outcomes:
+                                            detailed_outcome = outcomes.get(str(detailed_oid))
+                                            if (
+                                                not isinstance(detailed_outcome, dict)
+                                                or _is_unavailable(detailed_outcome)
+                                                or _usable_odd(odds.get(str(detailed_oid))) is None
+                                                or (detailed_outcome.get("betId") is not None and str(detailed_outcome.get("betId")) != str(detailed_id))
+                                            ):
+                                                valid_detail = False
+                                                break
+                                        if valid_detail and _market_has_required_selections(
+                                            detailed_bet.get("betTitle"), detailed_bet.get("betCategory"),
+                                            list(detailed_outcomes), outcomes,
+                                        ):
+                                            verified_detailed_markets += 1
+            if reason:
+                reasons[reason] = reasons.get(reason, 0) + 1
+
+        received = len(matches)
+        valid_ratio = verified / received if received else None
+        expected_ratio = (
+            min(verified / expected_match_count, 1.0)
+            if expected_match_count and expected_match_count > 0 else None
+        )
+        status = "COMPLETE" if valid_ratio is not None and valid_ratio >= min_valid_matches_ratio else "PARTIAL"
+        if verified == 0:
+            status = "INVALID"
+        if expected_ratio is not None and expected_ratio < min_valid_matches_ratio and status == "COMPLETE":
+            status = "PARTIAL"
+        result.update({
+            "status": status,
+            "received_matches": received,
+            "structurally_valid_matches": verified,
+            "verified_matches": verified,
+            "usable_markets": usable_markets,
+            "verified_detailed_markets": verified_detailed_markets,
+            "discarded_matches": received - verified,
+            "discard_reasons": reasons,
+            "received_valid_ratio": valid_ratio,
+            "expected_coverage_ratio": expected_ratio,
+            "reason": "ok" if status == "COMPLETE" else "partial_coverage" if status == "PARTIAL" else "no_individually_verified_matches",
+        })
+        return result
 
     def update_match_in_cache(
         self,
@@ -721,7 +1046,10 @@ class WinamaxScraper:
 
         return state
 
-    def get_match_odds(self, home_team: str, away_team: str, competition_id: str = "LALIGA", now: Optional[datetime] = None) -> Dict[str, Any]:
+    def get_match_odds(
+        self, home_team: str, away_team: str, competition_id: str = "LALIGA",
+        now: Optional[datetime] = None, match_date_time: Any = None
+    ) -> Dict[str, Any]:
         """
         Descobreix dinàmicament l'ID del partit a Winamax i n'extreu exactament les cuotes reals.
         """
@@ -869,6 +1197,7 @@ class WinamaxScraper:
         cache_file = self.cache_dir / f"winamax_cache_tid_{tid}.json"
         shared_cache_file = self.cache_dir / WINAMAX_FOOTBALL_FEED_CACHE
         try:
+            feed_assessment = {}
             if tid in self._tournament_cache:
                 state = self._tournament_cache[tid]
                 fetch_error = self._tournament_fetch_errors.get(tid)
@@ -886,6 +1215,7 @@ class WinamaxScraper:
                 fetch_success = False
                 fetch_error = None
                 parsed_state = None
+                feed_assessment = {}
 
                 if not self._football_feed_attempted:
                     self._football_feed_attempted = True
@@ -896,11 +1226,40 @@ class WinamaxScraper:
                     # estat buida, temporalment invàlida o bloquejada.
                     fetch_error = self._football_feed_error
 
+                if parsed_state is not None and fetch_error and not feed_assessment:
+                    feed_assessment = self.assess_tournament_payload(parsed_state)
+
                 if not self.offline and parsed_state is not None and fetch_error is None:
-                    # La captura comuna pot contenir mercats parcials d'altres
-                    # partits. Valida l'esquema del feed i exigeix 1X2 vàlid al
-                    # partit associat abans de retornar-lo com a quota utilitzable.
+                    # The root must be interpretable. Individual fixture
+                    # failures affect feed health but do not invalidate other
+                    # independently verified fixtures.
                     is_valid, val_reason = _validate_football_feed(parsed_state)
+                    feed_assessment = self.assess_tournament_payload(parsed_state)
+                    if not is_valid and self.partial_feed_shadow:
+                        legacy_valid, legacy_reason = self.validate_tournament_payload(parsed_state, now=now)
+                        shadow = {
+                            "mode": "diagnostic_only",
+                            "legacy_status": "ACCEPT" if legacy_valid else "REJECT",
+                            "legacy_reason": legacy_reason,
+                            "legacy_accepted_matches": len(parsed_state.get("matches") or {}) if legacy_valid else 0,
+                            "new_status": feed_assessment.get("status"),
+                            "new_verified_matches": feed_assessment.get("verified_matches", 0),
+                            "recovered_matches": 0,
+                            "potential_combo_input_delta": 0,
+                            "potential_value_input_delta": 0,
+                            "verified_main_markets": feed_assessment.get("usable_markets", 0),
+                            "verified_detailed_markets": feed_assessment.get("verified_detailed_markets", 0),
+                            "recovered_detailed_markets": 0,
+                            "potential_combo_inputs": 0,
+                            "potential_value_inputs": 0,
+                            "actual_combo_or_value_delta": "not_computed_by_feed_shadow",
+                            "received_matches": feed_assessment.get("received_matches", 0),
+                            "expected_matches": None,
+                            "expected_coverage_ratio": None,
+                            "discard_reasons": feed_assessment.get("discard_reasons", {}),
+                        }
+                        feed_assessment["shadow_comparison"] = shadow
+                        print("[WINAMAX_PARTIAL_SHADOW] " + json.dumps(shadow, sort_keys=True, separators=(",", ":")))
                     if is_valid:
                         parsed_matches = parsed_state.get("matches") or {}
                         parsed_tournament_id = self._resolve_tournament_id(parsed_state, comp_id)
@@ -923,50 +1282,143 @@ class WinamaxScraper:
                             )
                         }
 
-                        # Keep the prior active-fixture coverage safeguard,
-                        # scoped to the requested competition rather than the
-                        # thousands of unrelated events in the shared feed.
                         if competition_matches:
                             validation_state = dict(parsed_state)
                             validation_state["matches"] = competition_matches
-                            existing_for_val = None
-                            for existing_file in (shared_cache_file, cache_file):
-                                if not existing_file.exists():
+                            tournaments = parsed_state.get("tournaments") or {}
+                            tournament_meta = tournaments.get(str(parsed_tournament_id), {}) if isinstance(tournaments, dict) else {}
+                            expected_count = tournament_meta.get("mainMatchCount") if isinstance(tournament_meta, dict) else None
+                            try:
+                                expected_count = int(expected_count) if int(expected_count) > 0 else None
+                            except (TypeError, ValueError):
+                                expected_count = None
+                            expected_source = "provider_tournament_count" if expected_count else None
+                            if expected_count is None:
+                                # Reuse the pre-capture cache only as an
+                                # expected-denominator estimate, never as odds.
+                                for existing_file in (cache_file, shared_cache_file):
+                                    if not existing_file.exists():
+                                        continue
+                                    try:
+                                        with open(existing_file, "r", encoding="utf-8") as exf:
+                                            previous = json.load(exf)
+                                        previous_matches = previous.get("matches") or {}
+                                        if not isinstance(previous_matches, dict) or len(previous_matches) < 15:
+                                            continue
+                                        active_count = 0
+                                        for old_match in previous_matches.values():
+                                            if not isinstance(old_match, dict):
+                                                continue
+                                            if parsed_tournament_id and old_match.get("tournamentId") is not None and str(old_match.get("tournamentId")) != str(parsed_tournament_id):
+                                                continue
+                                            if parsed_category_id and old_match.get("categoryId") is not None and str(old_match.get("categoryId")) != str(parsed_category_id):
+                                                continue
+                                            if self.classify_event_status(old_match, (now or datetime.now(timezone.utc)).timestamp()) in {"PREMATCH", "LIVE", "UNKNOWN"}:
+                                                active_count += 1
+                                        if active_count:
+                                            expected_count = active_count
+                                            expected_source = "active_local_cache_estimate"
+                                            break
+                                    except Exception:
+                                        continue
+                            feed_assessment = self.assess_tournament_payload(
+                                validation_state,
+                                expected_match_count=expected_count,
+                                expected_denominator_source=expected_source,
+                            )
+                            feed_assessment["scope"] = {
+                                "sport": "football",
+                                "competition_id": comp_id,
+                                "category_id": str(parsed_category_id) if parsed_category_id is not None else None,
+                                "tournament_id": str(parsed_tournament_id) if parsed_tournament_id is not None else None,
+                            }
+                            new_policy_valid = feed_assessment["status"] in {"COMPLETE", "PARTIAL"}
+                            previous_state = None
+                            for previous_file in (cache_file, shared_cache_file):
+                                if not previous_file.exists():
                                     continue
                                 try:
-                                    with open(existing_file, "r", encoding="utf-8") as exf:
-                                        existing_for_val = json.load(exf)
-                                    old_matches = existing_for_val.get("matches") or {}
-                                    existing_for_val = dict(existing_for_val)
-                                    existing_for_val["matches"] = {
-                                        str(mid): match
-                                        for mid, match in old_matches.items()
-                                        if isinstance(match, dict)
-                                        and (
-                                            parsed_tournament_id is None
-                                            or match.get("tournamentId") is None
-                                            or str(match.get("tournamentId")) == str(parsed_tournament_id)
-                                        )
-                                        and (
-                                            parsed_category_id is None
-                                            or not match.get("categoryId")
-                                            or str(match.get("categoryId")) == str(parsed_category_id)
-                                        )
-                                    }
+                                    with open(previous_file, "r", encoding="utf-8") as old_file:
+                                        previous_state = json.load(old_file)
                                     break
                                 except Exception:
-                                    existing_for_val = None
-
-                            is_valid, val_reason = self.validate_tournament_payload(
+                                    continue
+                            legacy_valid, legacy_reason = self.validate_tournament_payload(
                                 validation_state,
-                                existing_state=existing_for_val,
+                                existing_state=previous_state,
                                 now=now,
                             )
+                            if self.partial_feed_shadow:
+                                shadow = {
+                                    "mode": "diagnostic_only",
+                                    "legacy_status": "ACCEPT" if legacy_valid else "REJECT",
+                                    "legacy_reason": legacy_reason,
+                                    "legacy_accepted_matches": len(competition_matches) if legacy_valid else 0,
+                                    "new_status": feed_assessment.get("status"),
+                                    "new_verified_matches": feed_assessment.get("verified_matches", 0),
+                                    "recovered_matches": feed_assessment.get("verified_matches", 0) if not legacy_valid and new_policy_valid else 0,
+                                    "potential_combo_input_delta": (feed_assessment.get("verified_matches", 0) if new_policy_valid else 0) - (len(competition_matches) if legacy_valid else 0),
+                                    "potential_value_input_delta": (feed_assessment.get("verified_matches", 0) if new_policy_valid else 0) - (len(competition_matches) if legacy_valid else 0),
+                                    "potential_combo_input_delta": (feed_assessment.get("verified_matches", 0) if new_policy_valid else 0) - (len(competition_matches) if legacy_valid else 0),
+                                    "potential_value_input_delta": (feed_assessment.get("verified_matches", 0) if new_policy_valid else 0) - (len(competition_matches) if legacy_valid else 0),
+                                    "verified_main_markets": feed_assessment.get("usable_markets", 0),
+                                    "verified_detailed_markets": feed_assessment.get("verified_detailed_markets", 0),
+                                    "recovered_detailed_markets": feed_assessment.get("verified_detailed_markets", 0) if not legacy_valid and new_policy_valid else 0,
+                                    "potential_combo_inputs": feed_assessment.get("verified_matches", 0) if new_policy_valid else 0,
+                                    "potential_value_inputs": feed_assessment.get("verified_matches", 0) if new_policy_valid else 0,
+                                    "actual_combo_or_value_delta": "not_computed_by_feed_shadow",
+                                    "received_matches": feed_assessment.get("received_matches", 0),
+                                    "expected_matches": feed_assessment.get("expected_matches"),
+                                    "expected_coverage_ratio": feed_assessment.get("expected_coverage_ratio"),
+                                    "discard_reasons": feed_assessment.get("discard_reasons", {}),
+                                }
+                                feed_assessment["shadow_comparison"] = shadow
+                                print("[WINAMAX_PARTIAL_SHADOW] " + json.dumps(shadow, sort_keys=True, separators=(",", ":")))
+                            # Keep legacy acceptance in production until shadow review.
+                            # The new per-fixture acceptance stays explicitly opt-in.
+                            is_valid = new_policy_valid if self.partial_feed_acceptance else legacy_valid
+                            val_reason = (
+                                legacy_reason
+                                if not self.partial_feed_acceptance and not legacy_valid
+                                else feed_assessment["reason"]
+                            )
+                        else:
+                            is_valid = False
+                            val_reason = "no_matches_for_competition"
+                            feed_assessment = self.assess_tournament_payload({"matches": {}})
+                            if self.partial_feed_shadow:
+                                shadow = {
+                                    "mode": "diagnostic_only",
+                                    "legacy_status": "REJECT",
+                                    "legacy_reason": val_reason,
+                                    "legacy_accepted_matches": 0,
+                                    "new_status": feed_assessment.get("status"),
+                                    "new_verified_matches": 0,
+                                    "recovered_matches": 0,
+                                    "potential_combo_input_delta": 0,
+                                    "potential_value_input_delta": 0,
+                                    "verified_main_markets": 0,
+                                    "verified_detailed_markets": 0,
+                                    "recovered_detailed_markets": 0,
+                                    "potential_combo_inputs": 0,
+                                    "potential_value_inputs": 0,
+                                    "actual_combo_or_value_delta": "not_computed_by_feed_shadow",
+                                    "received_matches": 0,
+                                    "expected_matches": None,
+                                    "expected_coverage_ratio": None,
+                                    "discard_reasons": feed_assessment.get("discard_reasons", {}),
+                                }
+                                feed_assessment["shadow_comparison"] = shadow
+                                print("[WINAMAX_PARTIAL_SHADOW] " + json.dumps(shadow, sort_keys=True, separators=(",", ":")))
 
                     if is_valid:
                         state = parsed_state
                         fetch_success = True
-                        odds_data["fetch_status"] = "FETCHED"
+                        odds_data["fetch_status"] = (
+                            "FETCHED" if feed_assessment.get("status") == "COMPLETE"
+                            else "FETCHED_PARTIAL"
+                        )
+                        odds_data["diagnostics"]["feed"] = feed_assessment
                     else:
                         fetch_error = val_reason
                         state = {}
@@ -974,26 +1426,34 @@ class WinamaxScraper:
                     print(f"[!] Winamax no ha pogut llegir el feed de futbol: {fetch_error}.")
 
                 if fetch_success:
-                    now_utc = datetime.now(timezone.utc).isoformat()
+                    now_utc = (now or datetime.now(timezone.utc)).isoformat()
                     metadata = {
                         "source": "winamax",
                         "sport_id": "1",
                         "feed_scope": "football",
                         "captured_at": now_utc,
+                        "feed_integrity": feed_assessment.get("status", "INVALID"),
+                        "feed_diagnostics": feed_assessment,
                         "format_version": "1.0"
                     }
                     state["_metadata"] = metadata
                     self._football_feed_state = state
-                    try:
-                        with open(shared_cache_file, "w", encoding="utf-8") as cf:
-                            json.dump(state, cf)
-                    except Exception:
-                        pass
+                    # Partial data remains process-local. It can supply only
+                    # current individually verified prices, and cannot replace
+                    # the durable complete snapshot or renew its timestamp.
+                    if feed_assessment.get("status") == "COMPLETE":
+                        try:
+                            with open(shared_cache_file, "w", encoding="utf-8") as cf:
+                                json.dump(state, cf)
+                        except Exception:
+                            pass
                 else:
                     # Davant de 403/429 no fem una segona petició ni provem una
                     # ruta alternativa: només llegim la cache prèvia, sense
                     # renovar-ne la marca temporal.
-                    for fallback_file in (shared_cache_file, cache_file):
+                    # Prefer the competition-scoped legacy snapshot for this
+                    # lookup; the shared feed is a broader fallback only.
+                    for fallback_file in (cache_file, shared_cache_file):
                         if not fallback_file.exists():
                             continue
                         try:
@@ -1048,6 +1508,59 @@ class WinamaxScraper:
             odds_data["freshness_reason"] = freshness_info.get("rejection_reason")
             odds_data["age_seconds"] = freshness_info.get("age_seconds")
             odds_data["tournament_id"] = str(tid)
+            stored_diagnostics = meta.get("feed_diagnostics") if isinstance(meta, dict) else None
+            stored_scope = stored_diagnostics.get("scope") if isinstance(stored_diagnostics, dict) else None
+            if (
+                not isinstance(stored_diagnostics, dict)
+                or not isinstance(stored_scope, dict)
+                or stored_scope.get("competition_id") != comp_id
+            ):
+                scoped_for_diagnostics = dict(state) if isinstance(state, dict) else state
+                if isinstance(scoped_for_diagnostics, dict) and isinstance(state.get("matches"), dict):
+                    scoped_for_diagnostics["matches"] = {
+                        str(mid): match for mid, match in (state.get("matches") or {}).items()
+                        if isinstance(match, dict)
+                        and (target_tourn_id is None or match.get("tournamentId") is None or str(match.get("tournamentId")) == str(target_tourn_id))
+                        and (target_category_id is None or not match.get("categoryId") or str(match.get("categoryId")) == str(target_category_id))
+                    }
+                tournaments = state.get("tournaments") or {} if isinstance(state, dict) else {}
+                tournament_meta = tournaments.get(str(target_tourn_id), {}) if isinstance(tournaments, dict) else {}
+                expected_count = tournament_meta.get("mainMatchCount") if isinstance(tournament_meta, dict) else None
+                try:
+                    expected_count = int(expected_count) if int(expected_count) > 0 else None
+                except (TypeError, ValueError):
+                    expected_count = None
+                feed_diagnostics = self.assess_tournament_payload(
+                    scoped_for_diagnostics,
+                    expected_match_count=expected_count,
+                    expected_denominator_source="provider_tournament_count" if expected_count else None,
+                )
+                feed_diagnostics["scope"] = {
+                    "sport": "football",
+                    "competition_id": comp_id,
+                    "category_id": str(target_category_id) if target_category_id is not None else None,
+                    "tournament_id": str(target_tourn_id) if target_tourn_id is not None else None,
+                }
+            else:
+                feed_diagnostics = stored_diagnostics
+            if not state and isinstance(feed_assessment, dict) and feed_assessment.get("status") in {"EMPTY", "INVALID"}:
+                feed_diagnostics = feed_assessment
+                feed_diagnostics["scope"] = {
+                    "sport": "football",
+                    "competition_id": comp_id,
+                    "category_id": str(target_category_id) if target_category_id is not None else None,
+                    "tournament_id": str(target_tourn_id) if target_tourn_id is not None else None,
+                }
+            feed_integrity = feed_diagnostics.get("status")
+            if freshness_info.get("is_stale"):
+                feed_integrity = "STALE"
+            odds_data["feed_integrity"] = feed_integrity or "INVALID"
+            odds_data["diagnostics"]["feed"] = feed_diagnostics
+            if fetch_error:
+                odds_data["diagnostics"]["latest_capture_status"] = feed_assessment.get("status") or None
+                odds_data["diagnostics"]["latest_capture_error"] = fetch_error
+            verified_match_ids = set(feed_diagnostics.get("verified_match_ids") or [])
+            odds_data["diagnostics"]["quote_age_seconds"] = freshness_info.get("age_seconds")
 
             matches = state.get("matches") or {}
             odds_data["diagnostics"]["payload_match_count"] = len(matches) if isinstance(matches, dict) else 0
@@ -1058,11 +1571,14 @@ class WinamaxScraper:
             target_match = None
             target_mid = None
             associated_candidates = 0
+            matched_candidates = []
             competition_candidates = 0
             raw_competition_matches = 0
 
             for mid, m in matches.items():
                 if not isinstance(m, dict):
+                    continue
+                if str(mid) not in verified_match_ids:
                     continue
                 if target_tourn_id and m.get("tournamentId") is not None and str(m.get("tournamentId")) != str(target_tourn_id):
                     continue
@@ -1103,24 +1619,16 @@ class WinamaxScraper:
                     direct = (
                         normalize(home_team) == normalize(c1)
                         or h_key == c1_key
-                        or (len(h_key) >= 4 and h_key in normalize(c1))
-                        or (len(c1_key) >= 4 and c1_key in normalize(home_team))
                     ) and (
                         normalize(away_team) == normalize(c2)
                         or a_key == c2_key
-                        or (len(a_key) >= 4 and a_key in normalize(c2))
-                        or (len(c2_key) >= 4 and c2_key in normalize(away_team))
                     )
                     reverse = (
                         normalize(home_team) == normalize(c2)
                         or h_key == c2_key
-                        or (len(h_key) >= 4 and h_key in normalize(c2))
-                        or (len(c2_key) >= 4 and c2_key in normalize(home_team))
                     ) and (
                         normalize(away_team) == normalize(c1)
                         or a_key == c1_key
-                        or (len(a_key) >= 4 and a_key in normalize(c1))
-                        or (len(c1_key) >= 4 and c1_key in normalize(away_team))
                     )
                     is_matched = direct or reverse
                     if reverse and not direct:
@@ -1128,14 +1636,31 @@ class WinamaxScraper:
                         m["_predictive_home_is_competitor2"] = True
 
                 if is_matched:
-                    target_match = m
-                    target_mid = str(mid)
-                    associated_candidates += 1
-                    break
+                    if match_date_time is not None:
+                        expected_kickoffs = _kickoff_candidates_utc(match_date_time)
+                        provider_kickoff = _provider_kickoff_utc(m.get("matchStart"))
+                        if not expected_kickoffs:
+                            odds_data["diagnostics"]["temporal_match_rejection"] = "invalid_or_unknown_expected_kickoff"
+                            continue
+                        if provider_kickoff is None:
+                            odds_data["diagnostics"]["temporal_match_rejection"] = "provider_kickoff_missing_or_invalid"
+                            continue
+                        provider_minute = int(provider_kickoff.timestamp() // 60)
+                        expected_minutes = {int(candidate.timestamp() // 60) for candidate in expected_kickoffs}
+                        if provider_minute not in expected_minutes:
+                            odds_data["diagnostics"]["temporal_match_rejection"] = "kickoff_minute_mismatch"
+                            continue
+                    matched_candidates.append((str(mid), m))
+
+            associated_candidates = len(matched_candidates)
+            if associated_candidates == 1:
+                target_mid, target_match = matched_candidates[0]
 
             odds_data["diagnostics"]["competition_match_count"] = competition_candidates
             odds_data["diagnostics"]["raw_competition_match_count"] = raw_competition_matches
             odds_data["diagnostics"]["associated_match_count"] = associated_candidates
+            if associated_candidates > 1:
+                odds_data["diagnostics"]["association_rejection_reason"] = "ambiguous_multiple_fixture_matches"
             if target_match and target_mid:
                 match_url = f"https://www.winamax.es/apuestas-deportivas/match/{target_mid}"
                 odds_data["matched"] = True
@@ -1147,22 +1672,13 @@ class WinamaxScraper:
                 print(f"[+] Partit descobert autònomament: '{target_match.get('title')}' (ID Winamax: {target_mid})")
                 print(f"[*] Accedint a tots els mercats: {match_url}")
 
-                # Granularitat de partit: si el partit individual té un captured_at propi específic,
-                # té prioritat sobre el timestamp global del torneig
-                m_cap = (
-                    target_match.get("captured_at")
-                    or (target_match.get("_metadata") or {}).get("captured_at")
-                )
-                if m_cap and not self.force_fresh:
-                    freshness_info = evaluate_freshness(m_cap, now=now, max_age_hours=self.max_odds_age_hours)
-                    odds_data["captured_at"] = freshness_info.get("captured_at")
-                    odds_data["freshness"] = freshness_info.get("freshness")
-                    odds_data["is_stale"] = freshness_info.get("is_stale")
-                    odds_data["freshness_reason"] = freshness_info.get("rejection_reason")
-                    odds_data["age_seconds"] = freshness_info.get("age_seconds")
-
                 if target_mid in self._match_cache:
                     match_state = self._match_cache[target_mid]
+                    cached_detail_meta = (match_state.get("_metadata") or {}) if isinstance(match_state, dict) else {}
+                    if cached_detail_meta.get("match_id") is None:
+                        # This was only an alias of a tournament snapshot, not
+                        # a separately timestamped detail capture.
+                        match_state = state
                 else:
                     match_state = None
                     # Comprovar primer memòria cau local de partit o fixture aïllada
@@ -1190,11 +1706,26 @@ class WinamaxScraper:
                             if detail_error and self._fetch_status(detail_error) in ("BLOCKED", "RATE_LIMITED"):
                                 self._detail_fetch_error = detail_error
                             if match_state and detail_error is None:
-                                try:
-                                    with open(match_cache_file, "w", encoding="utf-8") as mf:
-                                        json.dump(match_state, mf)
-                                except Exception:
-                                    pass
+                                detail_assessment = self.assess_tournament_payload(match_state)
+                                if (
+                                    _validate_football_feed(match_state)[0]
+                                    and target_mid in set(detail_assessment.get("verified_match_ids") or [])
+                                ):
+                                    try:
+                                        match_state = dict(match_state)
+                                        match_state["_metadata"] = {
+                                            "source": "winamax",
+                                            "match_id": target_mid,
+                                            "captured_at": (now or datetime.now(timezone.utc)).isoformat(),
+                                            "format_version": "1.0",
+                                        }
+                                        with open(match_cache_file, "w", encoding="utf-8") as mf:
+                                            json.dump(match_state, mf)
+                                    except Exception:
+                                        pass
+                                else:
+                                    detail_error = "invalid_or_unverified_detail_payload"
+                                    match_state = None
                         if detail_error:
                             odds_data["detail_fetch_error"] = detail_error
 
@@ -1213,9 +1744,132 @@ class WinamaxScraper:
                 )
                 if not isinstance(detail_match, dict):
                     detail_match = target_match
+                # Detail and fixture timestamps remain independent; cached
+                # details retain their original capture time.
+                m_cap = (
+                    detail_match.get("captured_at")
+                    or (
+                        (detail_match.get("_metadata") or {}).get("captured_at")
+                        if str((detail_match.get("_metadata") or {}).get("match_id") or "") == target_mid
+                        else None
+                    )
+                    or (
+                        (match_state.get("_metadata") or {}).get("captured_at")
+                        if str((match_state.get("_metadata") or {}).get("match_id") or "") == target_mid
+                        else None
+                    )
+                    or target_match.get("captured_at")
+                    or (target_match.get("_metadata") or {}).get("captured_at")
+                    or captured_at_val
+                )
+                if m_cap and not self.force_fresh:
+                    freshness_info = evaluate_freshness(m_cap, now=now, max_age_hours=self.max_odds_age_hours)
+                    odds_data["captured_at"] = freshness_info.get("captured_at")
+                    odds_data["freshness"] = freshness_info.get("freshness")
+                    odds_data["is_stale"] = freshness_info.get("is_stale")
+                    odds_data["freshness_reason"] = freshness_info.get("rejection_reason")
+                    odds_data["age_seconds"] = freshness_info.get("age_seconds")
+                    odds_data["diagnostics"]["quote_age_seconds"] = freshness_info.get("age_seconds")
                 match_bets = self._collect_match_bets(
                     match_state, target_mid, target_match, detail_match
                 )
+                current_feed_bets = self._collect_match_bets(state, target_mid, target_match)
+                current_feed_outcomes = state.get("outcomes") or {}
+
+                # Do not let a detail response silently re-associate a market
+                # with another event or accept a partly available selection set.
+                detail_mid = detail_match.get("matchId")
+                detail_home = detail_match.get("competitor1Name")
+                detail_away = detail_match.get("competitor2Name")
+                detail_identity_ok = (
+                    (detail_mid is None or str(detail_mid) == target_mid)
+                    and (not detail_home or normalize(detail_home) == normalize(target_match.get("competitor1Name")))
+                    and (not detail_away or normalize(detail_away) == normalize(target_match.get("competitor2Name")))
+                    and (
+                        detail_match.get("tournamentId") is None
+                        or target_match.get("tournamentId") is None
+                        or str(detail_match.get("tournamentId")) == str(target_match.get("tournamentId"))
+                    )
+                    and (
+                        detail_match.get("matchStart") is None
+                        or (
+                            _provider_kickoff_utc(detail_match.get("matchStart")) is not None
+                            and _provider_kickoff_utc(target_match.get("matchStart")) is not None
+                            and int(_provider_kickoff_utc(detail_match.get("matchStart")).timestamp() // 60)
+                            == int(_provider_kickoff_utc(target_match.get("matchStart")).timestamp() // 60)
+                        )
+                    )
+                )
+                verified_market_bets = {}
+                market_rejection_reasons = {}
+                if detail_identity_ok and isinstance(match_bets, dict):
+                    for bet_id, bet in match_bets.items():
+                        reject_reason = None
+                        current_bet = current_feed_bets.get(str(bet_id))
+                        if isinstance(current_bet, dict) and _is_unavailable(current_bet):
+                            reject_reason = "current_feed_market_suspended"
+                        elif isinstance(current_bet, dict):
+                            current_outcome_ids = current_bet.get("outcomes") or []
+                            if isinstance(current_outcome_ids, dict):
+                                current_outcome_ids = list(current_outcome_ids.keys())
+                            if any(
+                                _is_unavailable(current_feed_outcomes.get(str(current_oid)))
+                                for current_oid in current_outcome_ids
+                                if isinstance(current_feed_outcomes, dict)
+                            ):
+                                reject_reason = "current_feed_selection_suspended"
+                        if reject_reason:
+                            pass
+                        elif not isinstance(bet, dict):
+                            reject_reason = "invalid_market_record"
+                        elif _is_unavailable(bet):
+                            reject_reason = "market_unavailable_or_suspended"
+                        elif bet.get("matchId") is not None and str(bet.get("matchId")) != target_mid:
+                            reject_reason = "market_match_id_mismatch"
+                        if reject_reason:
+                            market_rejection_reasons[reject_reason] = market_rejection_reasons.get(reject_reason, 0) + 1
+                            continue
+                        outcome_ids = bet.get("outcomes") or []
+                        if isinstance(outcome_ids, dict):
+                            outcome_ids = list(outcome_ids.keys())
+                        if not isinstance(outcome_ids, (list, tuple)) or len(outcome_ids) < 2:
+                            market_rejection_reasons["invalid_selection_list"] = market_rejection_reasons.get("invalid_selection_list", 0) + 1
+                            continue
+                        if len({str(oid) for oid in outcome_ids}) != len(outcome_ids):
+                            market_rejection_reasons["duplicate_selections"] = market_rejection_reasons.get("duplicate_selections", 0) + 1
+                            continue
+                        complete = True
+                        reject_reason = "invalid_selection_or_price"
+                        for outcome_id in outcome_ids:
+                            outcome = outcomes.get(str(outcome_id)) if isinstance(outcomes, dict) else None
+                            if not isinstance(outcome, dict) or _is_unavailable(outcome):
+                                reject_reason = "selection_unavailable"
+                                complete = False
+                                break
+                            if outcome.get("betId") is not None and str(outcome.get("betId")) != str(bet_id):
+                                reject_reason = "selection_market_association_mismatch"
+                                complete = False
+                                break
+                            if _usable_odd(odds.get(str(outcome_id)) if isinstance(odds, dict) else None) is None:
+                                complete = False
+                                break
+                        if complete:
+                            if _market_has_required_selections(
+                                bet.get("betTitle"), bet.get("betCategory"), list(outcome_ids), outcomes
+                            ):
+                                verified_market_bets[str(bet_id)] = bet
+                            else:
+                                market_rejection_reasons["required_selections_incomplete"] = market_rejection_reasons.get("required_selections_incomplete", 0) + 1
+                        else:
+                            market_rejection_reasons[reject_reason] = market_rejection_reasons.get(reject_reason, 0) + 1
+                match_bets = verified_market_bets
+                odds_data["diagnostics"]["usable_market_count"] = len(match_bets)
+                odds_data["diagnostics"]["rejected_market_count"] = max(
+                    0, len(self._collect_match_bets(match_state, target_mid, target_match, detail_match)) - len(match_bets)
+                )
+                if not detail_identity_ok:
+                    odds_data["diagnostics"]["market_rejection_reason"] = "detail_match_identity_mismatch"
+                odds_data["diagnostics"]["market_rejection_reasons"] = market_rejection_reasons
 
                 # 1X2 del PARTIT COMPLET
                 main_bet_id = detail_match.get("mainBetId") or target_match.get("mainBetId")
