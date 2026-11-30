@@ -13,42 +13,42 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css?v=4.1">
-  <link rel="stylesheet" href="dashboard.css?v=2">
+  <link rel="stylesheet" href="dashboard.css?v=3">
 </head>
 <body>
     <!-- Navigation Tabs -->
-    <nav class="nav-tabs-container" id="side-nav" aria-label="Seccions"><div class="rail-brand">prediccions.</div><p class="rail-group">Anàlisi esportiva</p>
-      <div class="nav-tabs" role="tablist">
+    <nav class="nav-tabs-container" id="side-nav" aria-label="Seccions"><div class="rail-brand">prediccions<span>.</span></div><p class="rail-group">Anàlisi esportiva</p>
+      <div class="nav-tabs" role="tablist" aria-label="Seccions" aria-orientation="vertical">
         <button class="nav-tab active" id="tab-btn-novetats" role="tab" aria-selected="true" data-tab="novetats">
-          <span class="tab-icon">🔔</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4z M7 9h5m-5 4h9"/></svg>
           <span class="tab-label">Novetats del Model</span>
         </button>
         <button class="nav-tab" id="tab-btn-rankings" role="tab" aria-selected="false" data-tab="rankings">
-          <span class="tab-icon">⚡</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19h16 M6 16v-4m6 4V8m6 8V4"/></svg>
           <span class="tab-label">Power Rànquings</span>
         </button>
         <button class="nav-tab" id="tab-btn-predictions" role="tab" aria-selected="false" data-tab="predictions">
-          <span class="tab-icon">🔮</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 13h4l3-7 4 13 3-8h4"/></svg>
           <span class="tab-label">Prediccions Jornada</span>
         </button>
         <button class="nav-tab" id="tab-btn-value" role="tab" aria-selected="false" data-tab="value">
-          <span class="tab-icon">💎</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8l5-4h11v10l-7 6-9-9z M15 8h1"/></svg>
           <span class="tab-label">Apostes de valor</span>
         </button>
         <button class="nav-tab" id="tab-btn-surebets" role="tab" aria-selected="false" data-tab="surebets">
-          <span class="tab-icon">⚡</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h15l-4-4m7 12H6l4 4"/></svg>
           <span class="tab-label">Surebets</span>
         </button>
         <button class="nav-tab" id="tab-btn-combos" role="tab" aria-selected="false" data-tab="combos">
-          <span class="tab-icon">🎯</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h4v4H5z M15 15h4v4h-4z M7 9v8h8"/></svg>
           <span class="tab-label">Combinades</span>
         </button>
         <p class="rail-group">El meu perfil</p><button class="nav-tab" id="tab-btn-bankroll" role="tab" aria-selected="false" data-tab="bankroll">
-          <span class="tab-icon">💰</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h17v13H3z M3 9h17m-6 4h4"/></svg>
           <span class="tab-label">Recompte de Diners</span>
         </button>
         <button class="nav-tab" id="tab-btn-guia" role="tab" aria-selected="false" data-tab="guia">
-          <span class="tab-icon">⚡</span>
+          <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5q5-2 9 1 4-3 9-1v13q-4-2-9 1-4-3-9-1z M12 6v13"/></svg>
           <span class="tab-label">Guia Assistent Winamax</span>
         </button>
       </div>
@@ -85,7 +85,7 @@
         </div>
       </div>
       <button class="btn-review-odds" id="btn-open-odds-modal" onclick="openOddsModal()">
-        ✏️ Revisar i Modificar Quotes
+        Revisar quotes
       </button>
     </div>
   </div>
@@ -421,7 +421,7 @@
     <section class="tab-content" id="section-combos" role="tabpanel">
       <div class="section-hero">
         <div>
-          <h1 class="section-title">Combinades Recomanades · Suite de 6 Apostes</h1>
+          <h1 class="section-title">Combinades recomanades</h1>
           <p class="section-subtitle" id="combos-section-subtitle">Optimització per probabilitat conjunta: 2 Segures (quota 2–3), 2 Semi (quota 9–11) i 2 Risky (quota 29–31).</p>
         </div>
         <div class="stake-policy-badge" id="combos-policy-badge">
@@ -1103,9 +1103,9 @@
       <footer><button type="button" id="ledger-delete">Eliminar</button><button type="button" id="ledger-close">Cancel·lar</button><button type="submit">Desar</button></footer>
     </form>
   </dialog>
-  <script src="app.js?v=4.2"></script>
-  <script src="profile-ledger.js?v=2"></script>
-  <script src="navigation.js?v=2"></script>
+  <script src="app.js?v=4.3"></script>
+  <script src="profile-ledger.js?v=3"></script>
+  <script src="navigation.js?v=3"></script>
 
   <!-- Barra de Navegació Inferior per a Mòbil (Dock) -->
   <nav class="mobile-bottom-nav" aria-label="Navegació Ràpida per a Mòbil">
