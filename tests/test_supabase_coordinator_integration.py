@@ -15,7 +15,7 @@ Valida:
 
 import json
 import threading
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import pytest
 
 from agent.supabase_coordinator import (
@@ -230,7 +230,8 @@ class MockSupabaseServerHandler(BaseHTTPRequestHandler):
 @pytest.fixture(scope="module")
 def mock_supabase_server():
     """Inicia un servidor HTTP de prova en un fil separat."""
-    server = HTTPServer(("127.0.0.1", 0), MockSupabaseServerHandler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), MockSupabaseServerHandler)
+    server.daemon_threads = True
     port = server.server_port
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -240,6 +241,7 @@ def mock_supabase_server():
 
     server.shutdown()
     server.server_close()
+    thread.join(timeout=5.0)
 
 
 @pytest.fixture(autouse=True)
@@ -257,7 +259,7 @@ def test_supabase_coordinator_authentication_failure(mock_supabase_server):
     coord = SupabaseCoordinator(
         supabase_url=mock_supabase_server,
         supabase_key="invalid-key",
-        timeout_seconds=2.0
+        timeout_seconds=5.0
     )
     with pytest.raises(SupabaseAuthenticationError) as exc_info:
         coord.claim_pending_order()
