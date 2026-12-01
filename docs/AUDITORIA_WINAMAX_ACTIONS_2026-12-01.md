@@ -19,6 +19,8 @@ Run de diagnòstic: [46728457476](https://github.com/fortiaarumi/Prediccions/act
 
 El cos complet no s'ha guardat ni adjuntat. L'artefacte de set dies conté només metadades redacted. Configuració efectiva: Python 3.12.16, curl 8.18.0, Chrome 124 com a User-Agent, `Accept-Language: es-ES,es;q=0.9`, timeout de connexió 5 s i total 15 s, antiguitat màxima 2 h, desviació futura 300 s, acceptació de feed parcial desactivada i diagnòstic shadow activat.
 
+El codi/configuració local de SurebetMonitor també fa descobriment dinàmic i consulta `/apuestas-deportivas/sports/1` amb el mateix User-Agent i `Accept-Language`; les seves 25 captures correctes provenen, però, del runtime local. Això indica una diferència de resposta entre runtimes per a una petició equivalent, no prova un bloqueig ni n'identifica la causa. El `PRELOADED_STATE` del runner és diferent del fixture de futbol que tots dos parsers saben processar.
+
 El primer run (`46728002097`) no va arribar a la font: el script no trobava el paquet `scraper` perquè s'executava des de `scripts/`. El commit `2dff419` afegeix l'arrel del repositori a `sys.path`; el run següent és l'única petició real. El workflow queda separat del diari i no s'ha modificat `main`.
 
 El trigger és `push` restringit a la branca d'auditoria. GitHub només ofereix/accepta `workflow_dispatch` quan el fitxer del workflow ja existeix a la branca per defecte ([documentació de GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)).
