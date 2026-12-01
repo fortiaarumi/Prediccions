@@ -157,6 +157,50 @@ def test_dry_run_refreshes_copy_and_recalculates_existing_engines() -> None:
     assert proposed["daily_combos"]["by_date"]["2026-12-02"]["source_capture_id"] == CAPTURE_ID
 
 
+def test_winamax_combo_recalculation_excludes_other_bookmaker_markets(monkeypatch) -> None:
+    import adapters.quote_refresh as refresh
+
+    one = _match("LALIGA_J16_A_B", "Alaves", "Espanyol", 16)
+    two = _match("LALIGA_J16_C_D", "Getafe", "Osasuna", 16)
+    other_quote = {
+        "bookie": "Bet365", "category": "1X2", "name": "1 - third-party source",
+        "bookie_odd": 99.0,
+    }
+    one["markets"] = [copy.deepcopy(other_quote)]
+    two["markets"] = [copy.deepcopy(other_quote)]
+    calls = []
+
+    class CapturingComboEngine:
+        def generate_daily_combos_suite(self, matches):
+            calls.append(("daily", copy.deepcopy(matches)))
+            return {"safe": [], "semi": [], "risky": [], "has_matches": True,
+                    "matches_count": len(matches), "unavailable_reasons": {}, "diagnostics": {}}
+
+        def analyze_jornada_combos(self, matches):
+            calls.append(("jornada", copy.deepcopy(matches)))
+            return {"safe": [], "semi": [], "risky": [], "has_matches": True,
+                    "matches_count": len(matches), "unavailable_reasons": {}, "diagnostics": {}}
+
+    monkeypatch.setattr(refresh, "ComboBetEngine", CapturingComboEngine)
+    proposed, plan = prepare_refresh(
+        _data(one, two), _snapshot([_fixture(one), _fixture(two)]), now=NOW
+    )
+
+    assert plan["updated_matches"] == 2
+    assert [kind for kind, _ in calls] == ["daily", "jornada"]
+    for _, engine_matches in calls:
+        assert len(engine_matches) == 2
+        for match in engine_matches:
+            assert len(match["markets"]) == 3
+            assert all(item["bookie"] == "Winamax" for item in match["markets"])
+            assert {item["source_capture_id"] for item in match["markets"]} == {CAPTURE_ID}
+
+    # Other-bookmaker quote data remains in the displayed match record, but
+    # the Winamax-only combo calculation never receives it.
+    for match in proposed["predictions"]["LALIGA"]["matches"]:
+        assert other_quote in match["markets"]
+
+
 def test_stale_capture_is_rejected_without_updates() -> None:
     match = _match("LALIGA_J16_A_B", "Alaves", "Espanyol", 16)
     old = NOW.replace(hour=6)
