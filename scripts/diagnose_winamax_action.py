@@ -44,6 +44,14 @@ USER_AGENT = (
 ACCEPT_LANGUAGE = "es-ES,es;q=0.9"
 CONNECT_TIMEOUT_SECONDS = 5
 TOTAL_TIMEOUT_SECONDS = 15
+DIAGNOSTIC_SOURCES = {
+    "shared-football-feed": WINAMAX_FOOTBALL_FEED_URL,
+    # This fixed category route is the one used by the historical production
+    # scraper for LaLiga; do not accept arbitrary URLs in a diagnostic run.
+    "historical-laliga-category-32": (
+        "https://www.winamax.es/apuestas-deportivas/sports/1/32"
+    ),
+}
 
 
 def _safe_url(value: str) -> str:
@@ -260,6 +268,7 @@ def inspect_reply(
     downloaded_bytes: float | None,
     curl_exit_code: int,
     elapsed_seconds: float | None,
+    source_name: str = "shared-football-feed",
 ) -> dict[str, Any]:
     request_completed = curl_exit_code == 0 and status is not None
     if curl_exit_code != 0:
@@ -299,6 +308,7 @@ def inspect_reply(
         },
         "effective_config": {
             "production_feed_url": _safe_url(WINAMAX_FOOTBALL_FEED_URL),
+            "diagnostic_source": source_name,
             "diagnostic_matches_production_user_agent": True,
             "user_agent": USER_AGENT,
             "accept_language": ACCEPT_LANGUAGE,
@@ -369,8 +379,11 @@ def _parse_write_out(value: str) -> tuple[int | None, str, float | None, str, in
     return status, content_type, size, final_url, redirects, elapsed, redirect_target
 
 
-def run_one_request() -> dict[str, Any]:
-    """Fetch only the shared football feed, once, without retrying any status."""
+def run_one_request(source_name: str = "shared-football-feed") -> dict[str, Any]:
+    """Fetch one allowlisted source exactly once, without retrying any status."""
+    if source_name not in DIAGNOSTIC_SOURCES:
+        raise ValueError(f"Unsupported diagnostic source: {source_name}")
+    requested_url = DIAGNOSTIC_SOURCES[source_name]
     with tempfile.TemporaryDirectory(prefix="winamax-diagnostic-") as temp_dir:
         body_path = Path(temp_dir) / "response.body"
         command = [
@@ -380,7 +393,7 @@ def run_one_request() -> dict[str, Any]:
             "--header", f"Accept-Language: {ACCEPT_LANGUAGE}",
             "--output", str(body_path), "--write-out",
             "%{http_code}\t%{content_type}\t%{size_download}\t%{url_effective}\t%{num_redirects}\t%{time_total}\t%{redirect_url}",
-            WINAMAX_FOOTBALL_FEED_URL,
+            requested_url,
         ]
         try:
             proc = subprocess.run(
@@ -403,17 +416,18 @@ def run_one_request() -> dict[str, Any]:
         body = body_path.read_bytes() if body_path.exists() else b""
         status, content_type, downloaded_bytes, final_url, redirects, elapsed, redirect_target = _parse_write_out(write_out)
         if not final_url:
-            final_url = WINAMAX_FOOTBALL_FEED_URL
+            final_url = requested_url
         report = inspect_reply(
             body=body,
             status=status,
             content_type=content_type,
-            requested_url=WINAMAX_FOOTBALL_FEED_URL,
+            requested_url=requested_url,
             final_url=final_url,
             redirects=redirects,
             downloaded_bytes=downloaded_bytes,
             curl_exit_code=curl_exit,
             elapsed_seconds=elapsed,
+            source_name=source_name,
         )
         report["request"]["redirect_target_url"] = _safe_url(redirect_target) if redirect_target else None
         report["request"]["redirected"] = bool(redirect_target) or bool(redirects)
@@ -423,8 +437,14 @@ def run_one_request() -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="Path for sanitized JSON metadata")
+    parser.add_argument(
+        "--source",
+        choices=sorted(DIAGNOSTIC_SOURCES),
+        default="shared-football-feed",
+        help="Fixed allowlisted source to inspect once",
+    )
     args = parser.parse_args()
-    report = run_one_request()
+    report = run_one_request(args.source)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     serialized = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
     args.output.write_text(serialized + "\n", encoding="utf-8")

@@ -40,7 +40,10 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Record one redacted Winamax response
-        run: python scripts/diagnose_winamax_action.py --output "$RUNNER_TEMP/winamax-diagnostic.json"
+        run: >-
+          python scripts/diagnose_winamax_action.py
+          --source historical-laliga-category-32
+          --output "$RUNNER_TEMP/winamax-diagnostic.json"
 
       - name: Upload sanitized metadata only
         if: always()
