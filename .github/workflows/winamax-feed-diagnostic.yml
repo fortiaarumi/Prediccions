@@ -1,0 +1,52 @@
+name: Winamax feed one-shot diagnostic
+
+on:
+  push:
+    branches:
+      - codex/audit-winamax-combos-2026-12-01
+    paths:
+      - .github/workflows/winamax-feed-diagnostic.yml
+      - scripts/diagnose_winamax_action.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winamax-feed-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inspect-one-response:
+    # The marker makes the first diagnostic commit the only automatic probe.
+    # Follow-up edits and workflow reruns cannot issue additional requests.
+    if: >-
+      github.ref == 'refs/heads/codex/audit-winamax-combos-2026-12-01' &&
+      contains(github.event.head_commit.message, '[diagnose-winamax-once]') &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the audit branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the same requirements as the daily pipeline
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Record one redacted Winamax response
+        run: python scripts/diagnose_winamax_action.py --output "$RUNNER_TEMP/winamax-diagnostic.json"
+
+      - name: Upload sanitized metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winamax-action-diagnostic
+          path: ${{ runner.temp }}/winamax-diagnostic.json
+          if-no-files-found: warn
+          retention-days: 7
