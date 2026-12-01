@@ -21,9 +21,11 @@ El cos complet no s'ha guardat ni adjuntat. L'artefacte de set dies conté nomé
 
 El codi/configuració local de SurebetMonitor també fa descobriment dinàmic i consulta `/apuestas-deportivas/sports/1` amb el mateix User-Agent i `Accept-Language`; les seves 25 captures correctes provenen, però, del runtime local. Això indica una diferència de resposta entre runtimes per a una petició equivalent, no prova un bloqueig ni n'identifica la causa. El `PRELOADED_STATE` del runner és diferent del fixture de futbol que tots dos parsers saben processar.
 
-El primer run (`46728002097`) no va arribar a la font: el script no trobava el paquet `scraper` perquè s'executava des de `scripts/`. El commit `2dff419` afegeix l'arrel del repositori a `sys.path`; el run següent és l'única petició real. El workflow queda separat del diari i no s'ha modificat `main`.
+El primer run (`46728002097`, commit `b543481`) no va arribar a la font: el script no trobava el paquet `scraper` perquè s'executava des de `scripts/`. El correu rebut a les 20:36 hora peninsular correspon a aquest run, que va acabar a les 19:35:53 UTC. El run `46728457476` (commit `2dff419`) va ser el primer amb una petició real; va consultar la ruta genèrica una vegada i va obtenir `missing_matches_key`.
 
-El trigger és `push` restringit a la branca d'auditoria. GitHub només ofereix/accepta `workflow_dispatch` quan el fitxer del workflow ja existeix a la branca per defecte ([documentació de GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)).
+Després de trobar al scraper històric la ruta de categoria LaLiga `32`, el run controlat `46736297262` (commit `c6a3df2`) va consultar una sola vegada `https://www.winamax.es/apuestas-deportivas/sports/1/32`. Va rebre HTTP 200, HTML de 30.334 bytes (8.059 bytes transferits), sense redireccions, amb `PRELOADED_STATE` però sense la clau `matches` (`missing_matches_key`). SHA-256: `5a93412aa499d7e543e6708de7ffd9df576fb4c462841eb340f5dec1f8699241`. La resposta és inutilitzable per a la ingesta i no s'han fet més peticions.
+
+El workflow temporal s'ha desactivat a GitHub (`disabled_manually`) i s'elimina d'aquesta branca. Per tant, cap push futur a la branca d'auditoria pot iniciar una petició diagnòstica. El workflow diari no s'ha modificat ni s'ha tornat a executar.
 
 ## Captures i cobertura offline
 
@@ -43,7 +45,7 @@ En aquesta última captura hi ha 1.014 esdeveniments de futbol amb les tres sele
 
 No he validat identificadors d'esdeveniment compartits entre bases: són correspondències per nom, competició i hora, amb traduccions i àlies. Són evidència forta de cobertura de la captura, però no un mapa d'IDs canònic entre bases de dades. Els 10 partits de Serie A també tenen candidat complet; la manca inicial de coincidències provenia de l'estratègia de correspondència, no d'una absència a aquesta captura.
 
-La consulta es va acabar a les 19:38:11 UTC. En aquell moment, la captura 1X2 més recent tenia aproximadament 1 h 48 min i encara era dins del límit estricte de 2 h; aquest snapshot va superar el límit cap a les 19:49:44 UTC. No s'ha renovat cap timestamp. Per tant, aquestes quotes són una observació històrica recent, no quotes vigents després d'aquell límit.
+La captura 1X2 més recent va acabar a les 17:49:50 UTC i va superar el límit estricte de 2 h a les 19:49:44 UTC. En acabar el segon probe (20:19 UTC), ja era obsoleta. No s'ha renovat cap timestamp. Per tant, aquestes quotes són una observació històrica, no quotes vigents.
 
 Els fixtures congelats del 4 de novembre permeten comparar els parsers sobre el mateix estat `PRELOADED_STATE`: les dues capes de validació de PrediccionsLliga accepten l'estructura i SurebetMonitor n'extreu 201 registres de 55 partits (53 amb noms i mercat 1X2 de tres vies). No es conserven els cossos originals de les 25 captures del dia 1, així que no és possible reproduir aquestes 25 respostes byte per byte.
 
@@ -72,7 +74,7 @@ No s'ha fet cap canvi al scraper de producció, a la frescor, al model matemàti
 
 ## Validació
 
-- 45 proves offline de `test_winamax_scraper_diagnostics.py`, `test_winamax_partial_feed.py` i `test_winamax_freshness_policy.py`: superades.
+- 47 proves offline de `test_winamax_action_diagnostic.py`, `test_winamax_scraper_diagnostics.py`, `test_winamax_partial_feed.py` i `test_winamax_freshness_policy.py`: superades.
 - `py_compile` i execució local amb `--help`: superades; aquesta comprovació no fa cap petició a Winamax.
 - YAML del workflow: parsejat correctament; `actionlint` no estava instal·lat.
 - El run correcte va pujar només l'artefacte JSON sanititzat; no es conserva el cos.
