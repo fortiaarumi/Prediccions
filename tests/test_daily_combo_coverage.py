@@ -1,5 +1,6 @@
 from engine.combo_bet_engine import ComboBetEngine
 from engine.web_data_exporter import WebDataExporter
+from daily_runner import DAILY_PIPELINE_SCHEDULE, get_canonical_pipeline_status
 
 
 def match(index, feed, markets=()):
@@ -16,8 +17,62 @@ def test_four_unmatched_stale_feeds_report_source_failure():
     coverage = suite["diagnostics"]
     assert coverage["matches_count"] == 4 and coverage["matches_with_odds"] == 0
     assert coverage["eligible_selections"] == coverage["discarded_prepared"] == 0
-    assert [m["error"] for m in coverage["excluded_matches"]] == ["missing_or_empty_matches"] * 4
+    assert [m["fetch_error"] for m in coverage["excluded_matches"]] == ["missing_or_empty_matches"] * 4
+    assert all(m["reason_code"] == "SOURCE_UNAVAILABLE" for m in coverage["excluded_matches"])
+    assert coverage["reason_code"] == "SOURCE_UNAVAILABLE"
+    assert coverage["excluded_by_reason"] == {"SOURCE_UNAVAILABLE": 4}
     assert all(not suite[c] for c in ("safe", "semi", "risky"))
+
+
+def _prepared_match(index, odd):
+    market = {
+        "name": f"Victòria local {index}", "category": "1X2", "bookie": "Winamax",
+        "bookie_odd": odd, "model_prob": 60,
+    }
+    return match(index, {
+        "matched": True, "is_stale": False, "freshness": "FRESH",
+        "lookup_status": "MATCHED_WITH_1X2",
+    }, [market])
+
+
+def test_zero_fixtures_have_distinct_no_matches_diagnostic():
+    suite = ComboBetEngine().generate_daily_combos_suite([])
+
+    assert suite["has_matches"] is False
+    assert suite["diagnostics"]["reason_code"] == "NO_MATCHES"
+    assert suite["diagnostics"]["matches_count"] == 0
+    assert suite["diagnostics"]["category_results"]["SAFE"]["search_performed"] is False
+
+
+def test_one_verified_match_reports_math_constraint_and_real_matchup():
+    single = _prepared_match(1, 1.6)
+    single.pop("matchup")
+    single["home_team"] = {"name": "Coventry"}
+    single["away_team"] = {"name": "Ipswich Town"}
+
+    suite = ComboBetEngine().generate_daily_combos_suite([single])
+
+    assert suite["diagnostics"]["matches_with_odds"] == 1
+    assert suite["diagnostics"]["reason_code"] == "INSUFFICIENT_DISTINCT_MATCHES"
+    assert "Coventry vs Ipswich Town" in suite["league_note"]
+    assert "dos partits diferents" in suite["diagnostics"]["reason"]
+
+
+def test_two_verified_matches_without_prices_in_profile_ranges_are_infeasible():
+    suite = ComboBetEngine().generate_daily_combos_suite([
+        _prepared_match(1, 1.2), _prepared_match(2, 1.2),
+    ])
+
+    assert suite["diagnostics"]["matches_with_odds"] == 2
+    assert suite["diagnostics"]["reason_code"] == "NO_FEASIBLE_COMBINATION"
+    assert suite["diagnostics"]["category_results"]["SAFE"]["interval"] == {"min": 2.0, "max": 3.0}
+    assert suite["diagnostics"]["category_results"]["SAFE"]["generated"] == 0
+    assert not any(suite[category] for category in ("safe", "semi", "risky"))
+
+
+def test_persisted_old_cron_label_is_replaced_by_current_utc_mapping():
+    status = get_canonical_pipeline_status({"schedule": "08:23, 15:23 i 00:23 BCN"})
+    assert status["schedule"] == DAILY_PIPELINE_SCHEDULE
 
 
 def test_stale_feed_cannot_reenter_through_flattened_or_prepared_market():

@@ -2532,7 +2532,7 @@ class WebDataExporter:
             if not has_matches:
                 league_note = "Sense partits programats per a avui a cap de les 7 lligues analitzades."
             elif len(day_matches) == 1:
-                m_title = day_matches[0].get("matchup") or "Partit Únic"
+                m_title = self.combo_engine.format_matchup_title(day_matches[0])
                 league_note = f"Partit únic d'avui: {m_title} · Calen dos partits diferents per generar combinades."
             elif len(comps_involved) == 1:
                 league_note = f"Partits exclusius de {comp_names[0]} d'avui ({len(day_matches)} partits)"
@@ -2795,6 +2795,13 @@ class WebDataExporter:
                 risky_list = [format_and_save_daily_combo(c, idx) for idx, c in enumerate(combos_data.get("risky", []), 1) if c]
                 unavailable_reasons = dict(combos_data.get("unavailable_reasons") or {})
                 diagnostics = combos_data.get("diagnostics")
+
+            if target_date == today_iso and not has_matches:
+                # Emit an explicit NO_MATCHES diagnostic for today's empty
+                # calendar instead of leaving the reason fields absent.
+                empty_suite = self.combo_engine.generate_daily_combos_suite([])
+                unavailable_reasons = dict(empty_suite.get("unavailable_reasons") or {})
+                diagnostics = empty_suite.get("diagnostics")
 
             for category, found in (("SAFE", len(safe_list)), ("SEMI", len(semi_list)), ("RISKY", len(risky_list))):
                 if found >= 2 or category in unavailable_reasons:
@@ -3526,7 +3533,8 @@ class WebDataExporter:
             try:
                 with open(pipeline_state_file, "r", encoding="utf-8") as ps_f:
                     ps_data = json.load(ps_f)
-                    pipeline_status = ps_data.get("pipeline_status")
+                    from daily_runner import get_canonical_pipeline_status
+                    pipeline_status = get_canonical_pipeline_status(ps_data.get("pipeline_status"))
             except Exception:
                 pass
         if not pipeline_status:
@@ -3537,7 +3545,7 @@ class WebDataExporter:
                 pipeline_status = {
                     "workflow_name": "Pipeline Diari Autònom de Prediccions",
                     "workflow_file": "daily_pipeline.yml",
-                    "schedule": "08:23, 15:23 i 00:23 BCN (06:23, 13:23 i 22:23 UTC)",
+                    "schedule": "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)",
                     "status": "COMPLETED",
                     "last_run_timestamp": now_iso,
                     "last_success_timestamp": now_iso,

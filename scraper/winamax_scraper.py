@@ -277,8 +277,12 @@ def _validate_football_feed(state: Any) -> Tuple[bool, str]:
     """Check the shared sport index shape; quote validity is checked per match."""
     if not isinstance(state, dict):
         return False, "INVALID_STATE_OBJECT"
-    if not isinstance(state.get("matches"), dict) or not state["matches"]:
-        return False, "missing_or_empty_matches"
+    if "matches" not in state:
+        return False, "missing_matches_key"
+    if not isinstance(state["matches"], dict):
+        return False, "invalid_matches_index"
+    if not state["matches"]:
+        return False, "empty_matches_index"
     for key in ("bets", "outcomes", "odds"):
         if not isinstance(state.get(key), dict) or not state[key]:
             return False, f"missing_or_empty_{key}"
@@ -328,9 +332,13 @@ def extract_preloaded_state(html: str) -> Tuple[Optional[Dict[str, Any]], str]:
         return None, "PRELOADED_STATE_INVALID_JSON"
     if not isinstance(state, dict):
         return None, "PRELOADED_STATE_NOT_OBJECT"
-    matches = state.get("matches")
-    if not isinstance(matches, dict) or not matches:
-        return state, "missing_or_empty_matches"
+    if "matches" not in state:
+        return state, "missing_matches_key"
+    matches = state["matches"]
+    if not isinstance(matches, dict):
+        return state, "invalid_matches_index"
+    if not matches:
+        return state, "empty_matches_index"
     return state, "ok"
 
 
@@ -389,6 +397,7 @@ class WinamaxScraper:
         self._football_feed_attempted = False
         self._football_feed_state: Optional[Dict[str, Any]] = None
         self._football_feed_error: Optional[str] = None
+        self._football_feed_http_status: Optional[int] = None
         self._detail_fetch_error: Optional[str] = None
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -572,15 +581,16 @@ class WinamaxScraper:
             return "HTTP_ERROR"
         if error in ("PRELOADED_STATE_ABSENT", "PRELOADED_STATE_INVALID_JSON",
                      "PRELOADED_STATE_NOT_OBJECT", "BLOCKED_RESPONSE_BODY",
-                     "missing_or_empty_matches", "EMPTY_RESPONSE"):
+                     "missing_matches_key", "invalid_matches_index",
+                     "empty_matches_index", "missing_or_empty_matches", "EMPTY_RESPONSE"):
             return "INVALID_PAYLOAD"
         return "INVALID_OR_UNAVAILABLE"
 
     @staticmethod
     def _fetch_football_feed(url: str) -> Tuple[Optional[Dict[str, Any]], Optional[str], Optional[int]]:
-        """Retry one empty football index once; never retry an explicit block/rate limit."""
+        """Retry one explicitly empty football index once; never retry malformed or blocked responses."""
         state, error, status = WinamaxScraper._fetch_preloaded_state(url)
-        if error != "missing_or_empty_matches":
+        if error != "empty_matches_index":
             return state, error, status
 
         # A successful HTTP response can still contain an empty preloaded index.
@@ -698,12 +708,16 @@ class WinamaxScraper:
         if not isinstance(parsed_state, dict):
             return False, "not_a_dict"
 
-        matches = parsed_state.get("matches")
+        if "matches" not in parsed_state:
+            return False, "missing_matches_key"
+        matches = parsed_state["matches"]
         bets = parsed_state.get("bets")
         odds = parsed_state.get("odds")
 
-        if not isinstance(matches, dict) or len(matches) == 0:
-            return False, "missing_or_empty_matches"
+        if not isinstance(matches, dict):
+            return False, "invalid_matches_index"
+        if len(matches) == 0:
+            return False, "empty_matches_index"
         if not isinstance(bets, dict) or len(bets) == 0:
             return False, "missing_or_empty_bets"
         if not isinstance(odds, dict) or len(odds) == 0:
@@ -824,11 +838,14 @@ class WinamaxScraper:
             parsed_state.get("matches"), parsed_state.get("bets"),
             parsed_state.get("outcomes"), parsed_state.get("odds"),
         )
+        if "matches" not in parsed_state:
+            result["reason"] = "missing_matches_key"
+            return result
         if not isinstance(matches, dict):
             result["reason"] = "invalid_matches_container"
             return result
         if not matches:
-            result.update(status="EMPTY", reason="missing_or_empty_matches")
+            result.update(status="EMPTY", reason="empty_matches_index")
             return result
         for key, value in (("bets", bets), ("outcomes", outcomes), ("odds", odds)):
             if not isinstance(value, dict) or not value:
@@ -1080,6 +1097,7 @@ class WinamaxScraper:
             "provider_updated_at": None,
             "fetch_status": "NOT_STARTED",
             "fetch_error": None,
+            "fetch_http_status": None,
             "match_status": "NOT_CHECKED",
             "diagnostics": {},
             "1X2": {},
@@ -1201,12 +1219,18 @@ class WinamaxScraper:
             if tid in self._tournament_cache:
                 state = self._tournament_cache[tid]
                 fetch_error = self._tournament_fetch_errors.get(tid)
-                odds_data["fetch_status"] = "FETCHED_IN_PROCESS" if not fetch_error else self._fetch_status(fetch_error)
+                odds_data["fetch_http_status"] = self._football_feed_http_status
+                odds_data["fetch_status"] = (
+                    "CACHE_FALLBACK" if fetch_error and state else
+                    "FETCHED_IN_PROCESS" if not fetch_error else self._fetch_status(fetch_error)
+                )
                 odds_data["fetch_error"] = fetch_error
             elif self._football_feed_state is not None:
                 state = self._football_feed_state
                 fetch_error = self._football_feed_error
+                odds_data["fetch_http_status"] = self._football_feed_http_status
                 odds_data["fetch_status"] = (
+                    "CACHE_FALLBACK" if fetch_error and state else
                     self._fetch_status(fetch_error) if fetch_error else "FETCHED_IN_PROCESS"
                 )
                 odds_data["fetch_error"] = fetch_error
@@ -1220,11 +1244,12 @@ class WinamaxScraper:
                 if not self._football_feed_attempted:
                     self._football_feed_attempted = True
                     if not self.offline:
-                        parsed_state, fetch_error, _http_status = self._fetch_football_feed(base_tournament_url)
+                        parsed_state, fetch_error, self._football_feed_http_status = self._fetch_football_feed(base_tournament_url)
                 else:
                     # No repetir la consulta al feed si una primera resposta ha
                     # estat buida, temporalment invàlida o bloquejada.
                     fetch_error = self._football_feed_error
+                odds_data["fetch_http_status"] = self._football_feed_http_status
 
                 if parsed_state is not None and fetch_error and not feed_assessment:
                     feed_assessment = self.assess_tournament_payload(parsed_state)
@@ -1555,10 +1580,27 @@ class WinamaxScraper:
             if freshness_info.get("is_stale"):
                 feed_integrity = "STALE"
             odds_data["feed_integrity"] = feed_integrity or "INVALID"
+            feed_diagnostics = dict(feed_diagnostics or {})
+            snapshot_source = "cached_snapshot" if fetch_error and state else (
+                "current_capture" if not fetch_error else "no_usable_snapshot"
+            )
+            latest_fetch_status = self._fetch_status(fetch_error) if fetch_error else odds_data.get("fetch_status")
+            feed_diagnostics["capture"] = {
+                "snapshot_source": snapshot_source,
+                "fetch_status": latest_fetch_status,
+                "fetch_error": fetch_error,
+                "http_status": odds_data.get("fetch_http_status"),
+            }
             odds_data["diagnostics"]["feed"] = feed_diagnostics
             if fetch_error:
-                odds_data["diagnostics"]["latest_capture_status"] = feed_assessment.get("status") or None
+                odds_data["diagnostics"]["latest_capture_status"] = self._fetch_status(fetch_error)
                 odds_data["diagnostics"]["latest_capture_error"] = fetch_error
+                odds_data["diagnostics"]["latest_capture_http_status"] = odds_data.get("fetch_http_status")
+                odds_data["diagnostics"]["latest_capture"] = {
+                    "status": self._fetch_status(fetch_error),
+                    "error": fetch_error,
+                    "http_status": odds_data.get("fetch_http_status"),
+                }
             verified_match_ids = set(feed_diagnostics.get("verified_match_ids") or [])
             odds_data["diagnostics"]["quote_age_seconds"] = freshness_info.get("age_seconds")
 

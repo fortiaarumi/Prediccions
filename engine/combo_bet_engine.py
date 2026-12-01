@@ -122,6 +122,72 @@ class ComboBetEngine:
         self.winamax_base_url = "https://www.winamax.es/apuestas-deportivas/sports/1/32"
         self.db = db
 
+    @staticmethod
+    def format_matchup_title(match: Dict[str, Any]) -> str:
+        """Return a readable matchup for both flat and nested team records."""
+        matchup = str(match.get("matchup") or "").strip()
+        if matchup and matchup.casefold() not in {"partit", "partit sense nom", "partit únic"}:
+            return matchup
+
+        def team_name(value: Any, fallback: str) -> str:
+            if isinstance(value, dict):
+                value = value.get("name") or value.get("short_name") or value.get("id")
+            return str(value).strip() if value else fallback
+
+        home = team_name(match.get("home_team") or match.get("home_name") or match.get("home"), "Local")
+        away = team_name(match.get("away_team") or match.get("away_name") or match.get("away"), "Visitant")
+        return f"{home} vs {away}"
+
+    @staticmethod
+    def _exclusion_diagnostic(feed: Dict[str, Any], match: Dict[str, Any], reason_code: Optional[str] = None) -> Dict[str, Any]:
+        lookup_status = feed.get("lookup_status")
+        fetch_error = feed.get("fetch_error")
+        fetch_status = feed.get("fetch_status")
+        if reason_code is None:
+            if lookup_status == "SOURCE_UNAVAILABLE" or (
+                fetch_error and fetch_error != "NO_MATCHES_FOR_COMPETITION"
+            ) or fetch_status in {
+                "BLOCKED", "RATE_LIMITED", "NETWORK_ERROR", "HTTP_ERROR", "INVALID_PAYLOAD",
+                "INVALID_OR_UNAVAILABLE", "OFFLINE_MISSING", "NO_DATA",
+            }:
+                reason_code = "SOURCE_UNAVAILABLE"
+            elif lookup_status == "NO_MATCH_ASSOCIATED":
+                reason_code = "UNMATCHED_EVENT"
+            elif lookup_status == "NO_EVENTS_FOR_COMPETITION" or fetch_error == "NO_MATCHES_FOR_COMPETITION":
+                reason_code = "NO_EVENT_IN_COMPETITION"
+            elif (
+                feed.get("is_stale") is True
+                or feed.get("freshness") == "STALE"
+                or lookup_status == "MATCHED_STALE"
+                or match.get("is_stale") is True
+            ):
+                reason_code = "STALE_QUOTES"
+            elif match.get("is_suspended") or str(match.get("status") or "").upper() == "SUSPENDED":
+                reason_code = "SUSPENDED_MARKET"
+            else:
+                reason_code = "NO_VERIFIED_QUOTES"
+
+        reasons = {
+            "SOURCE_UNAVAILABLE": "La font de Winamax no ha lliurat una captura utilitzable.",
+            "UNMATCHED_EVENT": "No s'ha pogut associar cap esdeveniment a aquest partit.",
+            "NO_EVENT_IN_COMPETITION": "La captura consultada no conté esdeveniments d'aquesta competició.",
+            "STALE_QUOTES": "Les quotes disponibles han superat el límit de frescor.",
+            "SUSPENDED_MARKET": "El mercat del partit està suspès o no disponible.",
+            "NO_VERIFIED_QUOTES": "No hi ha seleccions Winamax verificades amb quota i probabilitat vàlides.",
+        }
+        return {
+            "reason_code": reason_code,
+            "reason": reasons.get(reason_code, reasons["NO_VERIFIED_QUOTES"]),
+            "lookup_status": lookup_status,
+            "lookup": lookup_status,
+            "fetch_status": fetch_status,
+            "fetch_error": fetch_error,
+            "error": fetch_error,
+            "fetch_http_status": feed.get("fetch_http_status"),
+            "freshness": feed.get("freshness"),
+            "matchup": ComboBetEngine.format_matchup_title(match),
+        }
+
     def calculate_combined_probability(self, probabilities: List[float]) -> float:
         """
         Calcula la probabilitat conjunta decimal (0.0 a 1.0) d'esdeveniments estadísticament independents:
@@ -626,13 +692,9 @@ class ComboBetEngine:
             if blocked or self._is_unavailable_candidate(p) or p.get("is_suspended"):
                 if diagnostics is not None:
                     diagnostics["discarded_prepared"] += len(single_markets)
-                    diagnostics["excluded_matches"].append({
-                        "matchup": matchup,
-                        "lookup": feed.get("lookup_status"),
-                        "freshness": feed.get("freshness"),
-                        "error": feed.get("fetch_error"),
-                        "reason": "Font o partit no disponible",
-                    })
+                    diagnostics["excluded_matches"].append(
+                        self._exclusion_diagnostic(feed, p)
+                    )
                 continue
 
             valid_markets = []
@@ -733,10 +795,9 @@ class ComboBetEngine:
                     valid_markets.append({"name": "Ambdós Equips Marquen (BTTS No)", "category": "BTTS", "bookie_odd": float(b_n_odd), "model_prob": p_bn, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
             if diagnostics is not None and not valid_markets:
-                diagnostics["excluded_matches"].append({
-                    "matchup": matchup, "lookup": feed.get("lookup_status"), "freshness": feed.get("freshness"),
-                    "error": feed.get("fetch_error"), "reason": "Sense seleccions Winamax amb quota i probabilitat vàlides",
-                })
+                diagnostics["excluded_matches"].append(
+                    self._exclusion_diagnostic(feed, p)
+                )
             if valid_markets:
                 for market in valid_markets:
                     market.setdefault("home_team_id", p.get("home_team_id"))
@@ -1122,8 +1183,60 @@ class ComboBetEngine:
         diagnostics["matches_with_odds"] = len(mms)
         diagnostics["matches_count"] = len(mms) + len(diagnostics["excluded_matches"])
         diagnostics["eligible_selections"] = sum(len(m["markets"]) for m in mms)
+        excluded_counts = Counter(
+            item.get("reason_code", "NO_VERIFIED_QUOTES")
+            for item in diagnostics["excluded_matches"]
+        )
+        diagnostics["excluded_by_reason"] = dict(sorted(excluded_counts.items()))
         if len(mms) < 2:
-            reason = f"Només {len(mms)} de {diagnostics['matches_count']} partits amb seleccions Winamax vàlides. Calen dos partits diferents."
+            if diagnostics["matches_count"] == 0:
+                reason_code = "NO_MATCHES"
+                reason = "No hi ha partits programats per analitzar en aquesta data."
+            elif len(mms) == 0 and excluded_counts.get("SOURCE_UNAVAILABLE", 0):
+                reason_code = "SOURCE_UNAVAILABLE"
+                error_codes = sorted({
+                    str(item["fetch_error"])
+                    for item in diagnostics["excluded_matches"]
+                    if item.get("reason_code") == "SOURCE_UNAVAILABLE" and item.get("fetch_error")
+                })
+                error_suffix = f" Codi de font: {', '.join(error_codes)}." if error_codes else ""
+                reason = (
+                    f"No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable."
+                    f" {diagnostics['matches_count']} partits afectats.{error_suffix}"
+                )
+            elif len(mms) == 0 and excluded_counts.get("STALE_QUOTES", 0):
+                reason_code = "STALE_QUOTES"
+                reason = (
+                    f"No hi ha quotes verificades actuals; les úniques quotes disponibles són caducades. "
+                    f"Partits analitzats: {diagnostics['matches_count']}."
+                )
+            elif len(mms) == 0:
+                reason_code = "NO_VERIFIED_QUOTES"
+                reason = (
+                    f"No hi ha seleccions Winamax verificades amb quota vàlida. "
+                    f"Partits analitzats: {diagnostics['matches_count']}."
+                )
+            else:
+                reason_code = "INSUFFICIENT_DISTINCT_MATCHES"
+                reason = (
+                    f"Només {len(mms)} partit té seleccions Winamax verificades; "
+                    "les combinades ordinàries requereixen almenys dos partits diferents."
+                )
+            diagnostics["reason_code"] = reason_code
+            diagnostics["reason"] = reason
+            category_results = {}
+            for code, interval in (
+                ("SAFE", INTERVAL_SAFE), ("SEMI", INTERVAL_SEMI), ("RISKY", INTERVAL_RISKY)
+            ):
+                category_results[code] = {
+                    "interval": {"min": interval[0], "max": interval[1]},
+                    "required": 2,
+                    "generated": 0,
+                    "reason_code": reason_code,
+                    "reason": reason,
+                    "search_performed": False,
+                }
+            diagnostics["category_results"] = category_results
             return {
                 "safe": [], "semi": [], "risky": [],
                 "safe_combo": self.calculate_combo_summary([], "Combinada Segura"),
@@ -1151,12 +1264,38 @@ class ComboBetEngine:
         risky_list.sort(key=lambda x: x.get("combined_prob_exact", 0.0), reverse=True)
 
         unavailable_reasons = {}
+        category_results = {}
+        interval_by_code = {
+            "SAFE": INTERVAL_SAFE,
+            "SEMI": INTERVAL_SEMI,
+            "RISKY": INTERVAL_RISKY,
+        }
         for code, combos in (("SAFE", safe_list), ("SEMI", semi_list), ("RISKY", risky_list)):
+            interval = interval_by_code[code]
             if len(combos) < 2:
                 unavailable_reasons[code] = (
-                    f"Només s'han trobat {len(combos)} de 2 combinades diferents dins de l'interval de quota, "
-                    "amb quotes Winamax verificades i una selecció com a màxim per partit."
+                    f"S'han generat {len(combos)} de 2 combinades dins de la quota "
+                    f"{interval[0]:g}–{interval[1]:g}; les combinades han d'utilitzar quotes verificades "
+                    "i una selecció com a màxim per partit."
                 )
+            category_results[code] = {
+                "interval": {"min": interval[0], "max": interval[1]},
+                "required": 2,
+                "generated": len(combos),
+                "reason_code": "OK" if len(combos) >= 2 else "NO_FEASIBLE_COMBINATION",
+                "reason": unavailable_reasons.get(code),
+                "search_performed": True,
+            }
+
+        missing_categories = [code for code, result in category_results.items() if result["generated"] < 2]
+        diagnostics["category_results"] = category_results
+        diagnostics["reason_code"] = "NO_FEASIBLE_COMBINATION" if missing_categories else "OK"
+        diagnostics["reason"] = (
+            "No s'han trobat dues combinades vàlides en una o més categories després d'aplicar els intervals "
+            "de quota, les quotes verificades i el límit d'una selecció per partit."
+            if missing_categories else "S'han generat dues combinades vàlides per a cada categoria."
+        )
+        diagnostics["categories_without_two_combos"] = missing_categories
 
         return {
             "safe": safe_list,
@@ -1199,18 +1338,13 @@ class ComboBetEngine:
         - 2 o més partits: genera les combinades òptimes de màxima probabilitat conjunta.
         """
         if not day_matches:
-            return {
+            suite = self.generate_full_combos_suite([])
+            suite.update({
                 "has_matches": False,
                 "matches_count": 0,
                 "league_note": "Sense partits programats per a avui a cap de les 7 lligues analitzades.",
-                "safe": [], "semi": [], "risky": [],
-                "safe_combo": {}, "risky_combo": {},
-                "unavailable_reasons": {
-                    "SAFE": "No hi ha partits programats.",
-                    "SEMI": "No hi ha partits programats.",
-                    "RISKY": "No hi ha partits programats."
-                }
-            }
+            })
+            return suite
 
         # Deduplicar per identitat canònica
         seen_suite_keys = set()
@@ -1235,7 +1369,7 @@ class ComboBetEngine:
         comp_names = sorted(comp_map.get(c, c) for c in comps)
 
         if len(day_matches) == 1:
-            m_title = day_matches[0].get("matchup") or "Partit Únic"
+            m_title = self.format_matchup_title(day_matches[0])
             suite = self.generate_full_combos_suite(day_matches)
             suite.update(has_matches=True, matches_count=1, league_note=f"Partit únic d’avui: {m_title}. No es poden generar combinades ordinàries amb menys de dos partits diferents.")
             return suite

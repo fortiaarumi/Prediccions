@@ -51,6 +51,7 @@ from engine.combo_bet_engine import ComboBetEngine
 from engine.combo_tracker import ComboTracker
 from engine.pdf_report_generator import PDFReportGenerator
 COMPETITIONS = ["LALIGA", "PREMIER", "HYPERMOTION", "CHAMPIONSHIP", "BUNDESLIGA", "LIGUE1", "SERIEA"]
+DAILY_PIPELINE_SCHEDULE = "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)"
 
 
 def update_referees_for_round(comp_id: str, jornada: int, db: DatabaseManager) -> int:
@@ -170,7 +171,7 @@ def get_canonical_pipeline_status(existing: Optional[Dict[str, Any]] = None) -> 
     base = {
         "workflow_name": "Pipeline Diari Autònom de Prediccions",
         "workflow_file": "daily_pipeline.yml",
-        "schedule": "08:23, 15:23 i 00:23 BCN (06:23, 13:23 i 22:23 UTC)",
+        "schedule": DAILY_PIPELINE_SCHEDULE,
         "status": "UNKNOWN",
         "last_run_timestamp": None,
         "last_success_timestamp": None,
@@ -228,6 +229,9 @@ def get_canonical_pipeline_status(existing: Optional[Dict[str, Any]] = None) -> 
                         base["tasks"][tk] = tv
             else:
                 base[k] = v
+    # This field is derived from the workflow's UTC cron and must not be
+    # carried forward from an older persisted state.
+    base["schedule"] = DAILY_PIPELINE_SCHEDULE
     return base
 
 

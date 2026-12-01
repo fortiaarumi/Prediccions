@@ -72,12 +72,25 @@ def run(args):
                     assert page.locator(".tab-content:visible").count() == 1
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), (width, section)
                     if args.diagnosis and section == "combos":
-                        panel.get_by_text("0 de 4 partits amb quotes vàlides", exact=True).wait_for()
+                        expected_coverage = page.evaluate("""() => {
+                          const daily=appData.combos?.DAILY || appData.daily_combos;
+                          const date=daily.active_date || daily.date || '';
+                          const day=daily.by_date?.[date] || daily;
+                          const d=day.diagnostics;
+                          return d ? {
+                            header:`${Number(d.matches_with_odds)} de ${Number(d.matches_count)} partits amb quotes vàlides`,
+                            excluded:(d.excluded_matches || []).length,
+                            errors:(d.excluded_matches || []).map(m=>m.fetch_error || m.error).filter(Boolean)
+                          } : null;
+                        }""")
+                        assert expected_coverage, "Cal tenir diagnòstics del dia per validar la cobertura de combinades"
+                        panel.locator(".combo-coverage strong").get_by_text(expected_coverage["header"], exact=True).wait_for()
                         disclosure = panel.locator(".combo-coverage details")
-                        if not disclosure.evaluate("d=>d.open"):
+                        if expected_coverage["excluded"] and not disclosure.evaluate("d=>d.open"):
                             disclosure.locator("summary").click()
-                        assert disclosure.locator("li").count() == 4
-                        assert "missing_or_empty_matches" in disclosure.inner_text()
+                        assert disclosure.locator("li").count() == expected_coverage["excluded"]
+                        if expected_coverage["errors"]:
+                            assert any(error in disclosure.inner_text() for error in expected_coverage["errors"])
                     if args.out and width in (390, 1440):
                         args.out.mkdir(parents=True, exist_ok=True)
                         page.screenshot(path=args.out/f"{width}-{section}.png")

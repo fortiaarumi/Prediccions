@@ -2741,7 +2741,7 @@ function renderPipelineStatus() {
   const lastSuccessIso = ps.last_success_timestamp || '';
   const lastAttemptIso = ps.last_attempt_timestamp || ps.last_run_timestamp || '';
   const durationSec = ps.duration_seconds != null ? `${Number(ps.duration_seconds).toFixed(1)}s` : '--';
-  const scheduleText = ps.schedule || '08:23, 15:23 i 00:23 BCN';
+  const scheduleText = ps.schedule || "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu";
 
   const lastSuccessDateStr = lastSuccessIso
     ? new Date(lastSuccessIso).toLocaleString('ca-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -3978,10 +3978,15 @@ function renderCombos() {
       const categoryLabels = { SAFE: 'Segures', SEMI: 'Semi', RISKY: 'Risky' };
       const unavailableReasons = dayData.unavailable_reasons || {};
       const diag = dayData.diagnostics;
-      const lookupLabels = {SOURCE_UNAVAILABLE:'Font indisponible', NO_MATCH_ASSOCIATED:'Partit sense correspondència',
+      const exclusionLabels = {SOURCE_UNAVAILABLE:'Font indisponible', UNMATCHED_EVENT:'Partit sense correspondència',
+        NO_EVENT_IN_COMPETITION:'Sense esdeveniments de la competició', STALE_QUOTES:'Quotes caducades',
+        SUSPENDED_MARKET:'Mercat suspès', NO_VERIFIED_QUOTES:'Sense quotes verificades'};
+      const legacyLookupLabels = {SOURCE_UNAVAILABLE:'Font indisponible', NO_MATCH_ASSOCIATED:'Partit sense correspondència',
         NO_EVENTS_FOR_COMPETITION:'Sense esdeveniments de la competició', MATCHED_STALE:'Captura caducada'};
-      const describeExclusion = m => [lookupLabels[m.lookup] || m.reason, m.freshness === 'STALE' ? 'memòria cau caducada' : '',
-        m.error || m.lookup].filter(Boolean).join(' · ');
+      const describeExclusion = m => [exclusionLabels[m.reason_code] || legacyLookupLabels[m.lookup] || m.reason,
+        m.fetch_status && m.fetch_status !== 'FETCHED' ? m.fetch_status : '',
+        m.freshness === 'STALE' ? 'memòria cau caducada' : '',
+        m.fetch_error || m.error || '', m.fetch_http_status ? `HTTP ${m.fetch_http_status}` : ''].filter(Boolean).join(' · ');
       const coverage = diag ? `<div class="combo-coverage">
         <strong>${Number(diag.matches_with_odds)} de ${Number(diag.matches_count)} partits amb quotes vàlides</strong>
         <span>${Number(diag.eligible_selections)} seleccions aptes · ${Number(diag.discarded_prepared)} candidats preparats descartats</span>

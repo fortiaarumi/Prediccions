@@ -22,6 +22,12 @@ Only a `COMPLETE` feed replaces the durable shared football snapshot. The new pa
 
 Fixture-level or detail-level capture timestamps are preserved when present. The provider payload does not supply a separate capture timestamp for every individual price, so prices from one response share that response's capture time; the system cannot prove intra-response quote age more precisely.
 
+## Fetch and lookup diagnostics
+
+`fetch_status` reports whether the current lookup used a fresh capture or a `CACHE_FALLBACK`; `fetch_error` and `fetch_http_status` retain the latest request/parser result. `diagnostics.latest_capture` records that current-attempt result, while `diagnostics.feed.capture.snapshot_source` states whether the feed assessment describes `current_capture`, a `cached_snapshot`, or `no_usable_snapshot`. A cached snapshot's original `captured_at` remains unchanged and is still rejected when it exceeds the freshness limit. An empty index, missing `matches` key, invalid `matches` container, blocked response, and network error are separate failure reasons; none proves that Winamax does not offer a particular fixture.
+
+An explicitly empty index may be retried once. Missing keys, invalid containers, HTTP blocks, and rate limits are not retried. A source failure is reported as `SOURCE_UNAVAILABLE`; `NO_MATCH_ASSOCIATED` is reserved for a usable competition response where event association was actually attempted and failed. This distinction also feeds the combo diagnostics: `NO_MATCHES`, `SOURCE_UNAVAILABLE`, `NO_VERIFIED_QUOTES`, `INSUFFICIENT_DISTINCT_MATCHES`, and `NO_FEASIBLE_COMBINATION` represent different causes.
+
 ## Known limitations
 
 - The expected fixture count may be unknown. A local-cache estimate can overstate current coverage when schedules change; it is diagnostic and does not by itself block verified fixtures.
@@ -31,3 +37,4 @@ Fixture-level or detail-level capture timestamps are preserved when present. The
 - The synthetic 24/33 fixture tests the failure mode, but the original historical response is not available locally and has not been reconstructed.
 - `force_fresh` is rejected unless the scraper is constructed in offline mode. Repository search finds its only explicit use in an offline historical test; production callers do not set it. Offline mode does not fetch Winamax data.
 - `WINAMAX_PARTIAL_FEED_SHADOW` defaults to enabled. For a successfully parsed capture, the legacy and new validators inspect the same in-memory payload; no second Winamax request is made. A compact `[WINAMAX_PARTIAL_SHADOW]` JSON line reports acceptance, coverage, rejection counts, verified main markets, recovered fixture count, and potential combo/value input counts. It contains no prices, credentials, or raw provider payload. These counts describe possible inputs, not computed combo or value-bet recommendations. Shadow results do not alter exported quotes.
+- Shadow results require an interpretable capture. Recent production attempts with an empty/invalid football index have no meaningful shadow comparison; they provide no evidence for enabling `WINAMAX_PARTIAL_FEED_ACCEPTANCE`. Keep partial acceptance disabled until successful captures can be reviewed against the individual fixture checks above.

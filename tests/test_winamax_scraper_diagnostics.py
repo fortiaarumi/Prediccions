@@ -61,7 +61,15 @@ def _state(
 def test_preloaded_state_reports_missing_matches_and_bad_html():
     state, error = extract_preloaded_state('var PRELOADED_STATE = {"matches": {}};')
     assert state == {"matches": {}}
-    assert error == "missing_or_empty_matches"
+    assert error == "empty_matches_index"
+
+    state, error = extract_preloaded_state('var PRELOADED_STATE = {"bets": {}};')
+    assert state == {"bets": {}}
+    assert error == "missing_matches_key"
+
+    state, error = extract_preloaded_state('var PRELOADED_STATE = {"matches": []};')
+    assert state == {"matches": []}
+    assert error == "invalid_matches_index"
 
     state, error = extract_preloaded_state("<html>challenge</html>")
     assert state is None
@@ -187,6 +195,11 @@ def test_blocked_shared_feed_is_not_requested_again_for_another_competition(tmp_
     assert fetch.call_count == 1
     assert first["fetch_status"] == second["fetch_status"] == "BLOCKED"
     assert first["fetch_error"] == second["fetch_error"] == "BLOCKED_HTTP_403"
+    assert first["fetch_http_status"] == second["fetch_http_status"] == 403
+    assert first["diagnostics"]["latest_capture"] == {
+        "status": "BLOCKED", "error": "BLOCKED_HTTP_403", "http_status": 403,
+    }
+    assert first["diagnostics"]["feed"]["capture"]["snapshot_source"] == "no_usable_snapshot"
 
 
 def test_empty_shared_feed_gets_one_bounded_retry_and_recovers(tmp_path):
@@ -195,7 +208,7 @@ def test_empty_shared_feed_gets_one_bounded_retry_and_recovers(tmp_path):
     with patch.object(
         WinamaxScraper,
         "_fetch_preloaded_state",
-        side_effect=[({"matches": {}}, "missing_or_empty_matches", 200), (payload, None, 200), (payload, None, 200)],
+        side_effect=[({"matches": {}}, "empty_matches_index", 200), (payload, None, 200), (payload, None, 200)],
     ) as fetch, patch("scraper.winamax_scraper.time.sleep") as sleep:
         odds = scraper.get_match_odds("Real Madrid", "Barcelona", "LALIGA")
 
@@ -213,14 +226,31 @@ def test_empty_shared_feed_retry_remains_unavailable_when_both_responses_are_emp
     with patch.object(
         WinamaxScraper,
         "_fetch_preloaded_state",
-        return_value=({"matches": {}}, "missing_or_empty_matches", 200),
+        return_value=({"matches": {}}, "empty_matches_index", 200),
     ) as fetch, patch("scraper.winamax_scraper.time.sleep"):
         odds = scraper.get_match_odds("Real Madrid", "Barcelona", "LALIGA")
 
     assert fetch.call_count == 2
     assert odds["fetch_status"] == "INVALID_PAYLOAD"
-    assert odds["fetch_error"] == "missing_or_empty_matches"
+    assert odds["fetch_error"] == "empty_matches_index"
     assert odds["matched"] is False
+
+
+def test_malformed_matches_shapes_are_not_retried(tmp_path):
+    for payload, error in (
+        ({"bets": {}}, "missing_matches_key"),
+        ({"matches": []}, "invalid_matches_index"),
+    ):
+        scraper = WinamaxScraper(cache_dir=tmp_path / error, offline=False)
+        with patch.object(
+            WinamaxScraper, "_fetch_preloaded_state", return_value=(payload, error, 200)
+        ) as fetch, patch("scraper.winamax_scraper.time.sleep") as sleep:
+            odds = scraper.get_match_odds("Real Madrid", "Barcelona", "LALIGA")
+
+        assert fetch.call_count == 1
+        sleep.assert_not_called()
+        assert odds["fetch_error"] == error
+        assert odds["fetch_status"] == "INVALID_PAYLOAD"
 
 
 def test_alias_matching_and_reversed_provider_order_are_handled(tmp_path):
