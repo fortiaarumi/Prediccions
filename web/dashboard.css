@@ -90,6 +90,18 @@ body .tab-content.active{animation:page-in .16s ease-out}
 #section-surebets .arb-card-actions{flex-wrap:wrap}
 #side-nav .tab-icon{flex-shrink:0}
 #ledger-tabs button[aria-pressed="true"]{border-color:#8d9d95;background:#343a38}
+#section-surebets .sb-alert-settings{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 18px;flex:1 1 100%;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised)}
+#section-surebets .sb-alert-settings h3{margin:0;color:var(--ink);font-size:.82rem;font-weight:650}
+#section-surebets .sb-alert-toggles{display:flex;align-items:center;justify-content:flex-end;gap:12px 18px;flex-wrap:wrap}
+#section-surebets .sb-alert-toggle{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:.76rem;cursor:pointer}
+#section-surebets .sb-alert-toggle input{width:15px;height:15px;margin:0;accent-color:var(--accent-amber)}
+#section-surebets .sb-alert-volume{grid-column:2;display:grid;grid-template-columns:auto minmax(100px,180px);align-items:center;gap:10px;color:var(--muted);font-size:.74rem}
+#section-surebets .sb-alert-volume output{color:var(--accent-amber);font-variant-numeric:tabular-nums}
+#section-surebets .sb-alert-volume input{width:100%;height:4px;padding:0;accent-color:var(--accent-amber)}
+#section-surebets .sb-alert-status{grid-column:1/-1;margin:0;color:var(--muted);font-size:.7rem;min-height:1em}
+#section-surebets .arb-card.notification-target{outline:2px solid var(--accent-amber);outline-offset:3px;transition:outline-color .3s ease}
+#section-surebets .sb-alert-settings [hidden]{display:none}
+@media(max-width:700px){#section-surebets .sb-alert-settings{grid-template-columns:1fr;gap:9px}#section-surebets .sb-alert-toggles{justify-content:flex-start;gap:9px 16px}#section-surebets .sb-alert-volume{grid-column:1;grid-template-columns:auto minmax(90px,1fr);max-width:320px}#section-surebets .sb-alert-toggle:last-child{flex-basis:100%}}
 @media(max-width:800px){body.rail-open{padding-left:0}body .header-container{flex-wrap:nowrap;padding:8px 14px}body .main-content,body .filter-bar-container{padding:12px 14px}.timestamp-badge{display:none}.body .main-content>*{min-width:0}.rail-brand{margin-bottom:20px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 

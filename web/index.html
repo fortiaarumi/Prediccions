@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css?v=4.1">
-  <link rel="stylesheet" href="dashboard.css?v=3">
+  <link rel="stylesheet" href="dashboard.css?v=4">
 </head>
 <body>
     <!-- Navigation Tabs -->
@@ -362,6 +362,20 @@
             <input type="number" id="arb-filter-min-roi" class="surebet-input" step="0.1" value="0" onchange="if(window.renderArbitrage) window.renderArbitrage();" />
           </div>
         </div>
+
+        <section class="sb-alert-settings" id="surebet-alert-settings" aria-labelledby="surebet-alert-title">
+          <h3 id="surebet-alert-title">Alertes</h3>
+          <div class="sb-alert-toggles">
+            <label class="sb-alert-toggle"><input type="checkbox" id="surebet-alerts-enabled"><span>Notificacions</span></label>
+            <label class="sb-alert-toggle"><input type="checkbox" id="surebet-alert-sound"><span>So</span></label>
+            <label class="sb-alert-toggle"><input type="checkbox" id="surebet-alerts-inactive"><span>Només amb la pestanya inactiva</span></label>
+          </div>
+          <label class="sb-alert-volume" id="surebet-alert-volume-wrap" for="surebet-alert-volume" hidden>
+            <span>Volum <output id="surebet-alert-volume-value" for="surebet-alert-volume">0%</output></span>
+            <input id="surebet-alert-volume" type="range" min="0" max="100" step="1" value="0">
+          </label>
+          <p class="sb-alert-status" id="surebet-alert-status" role="status" aria-live="polite"></p>
+        </section>
 
         <details class="sb-calc-drawer" id="arb-calc-drawer">
           <summary class="sb-calc-summary">Simulació · imports generals</summary>
@@ -1103,7 +1117,8 @@
       <footer><button type="button" id="ledger-delete">Eliminar</button><button type="button" id="ledger-close">Cancel·lar</button><button type="submit">Desar</button></footer>
     </form>
   </dialog>
-  <script src="app.js?v=4.3"></script>
+  <script src="surebet-notifications.js?v=1"></script>
+  <script src="app.js?v=4.4"></script>
   <script src="profile-ledger.js?v=3"></script>
   <script src="navigation.js?v=3"></script>
 

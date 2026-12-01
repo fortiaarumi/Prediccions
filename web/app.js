@@ -2900,6 +2900,142 @@ function syncCardContent(current, next) {
   while (current.childNodes.length > children.length) current.lastChild.remove();
 }
 
+let surebetNotificationController = null;
+let surebetNotificationSettings = null;
+let surebetNotificationAudioContext = null;
+
+function saveSurebetNotificationSettings() {
+  surebetNotificationSettings = window.SurebetNotifications.saveSettings(localStorage, surebetNotificationSettings);
+}
+
+function surebetAlertStatus() {
+  const status = document.getElementById('surebet-alert-status');
+  if (!status) return;
+  if (!('Notification' in window)) status.textContent = 'Aquest navegador no admet notificacions d’escriptori.';
+  else if (Notification.permission === 'denied') status.textContent = 'Permís denegat. Canvia’l a la configuració del navegador.';
+  else if (!surebetNotificationSettings.enabled) status.textContent = 'Alertes desactivades.';
+  else if (Notification.permission !== 'granted') status.textContent = 'Activa les notificacions per concedir el permís del navegador.';
+  else status.textContent = surebetNotificationSettings.onlyWhenInactive
+    ? 'Actives per a noves surebets confirmades quan la pestanya no és activa.'
+    : 'Actives per a noves surebets confirmades.';
+}
+
+function getSurebetAudioContext() {
+  const AudioContextApi = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextApi) return null;
+  try {
+    if (!surebetNotificationAudioContext) surebetNotificationAudioContext = new AudioContextApi();
+    if (surebetNotificationAudioContext.state === 'suspended') {
+      surebetNotificationAudioContext.resume().catch(() => {});
+    }
+    return surebetNotificationAudioContext;
+  } catch { return null; }
+}
+
+function playSurebetNotificationSound(volume) {
+  if (!(volume > 0)) return;
+  const context = getSurebetAudioContext();
+  if (!context) return;
+  try {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const now = context.currentTime;
+    gain.gain.setValueAtTime(Math.max(0, Math.min(1, volume)), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(740, now);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.16);
+  } catch { /* Audio may be unavailable or blocked by the browser. */ }
+}
+
+function openSurebetFromNotification(arb, key) {
+  if (typeof window.focus === 'function') window.focus();
+  switchTab('surebets');
+  renderArbitrage();
+  window.setTimeout(() => {
+    const card = Array.from(document.querySelectorAll('.arb-card[data-arb-key]'))
+      .find(element => window.SurebetNotifications.identity(window.arbitrageRegistry[element.dataset.arbKey]) === key);
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.tabIndex = -1;
+    card.focus({ preventScroll: true });
+    card.classList.add('notification-target');
+    window.setTimeout(() => card.classList.remove('notification-target'), 1800);
+  }, 0);
+}
+
+function setupSurebetNotificationSettings() {
+  const api = window.SurebetNotifications;
+  if (!api || !document.getElementById('surebet-alert-settings') || surebetNotificationController) return;
+  surebetNotificationSettings = api.loadSettings(localStorage);
+  if (!('Notification' in window) || Notification.permission === 'denied') {
+    surebetNotificationSettings.enabled = false;
+    saveSurebetNotificationSettings();
+  }
+  const enabled = document.getElementById('surebet-alerts-enabled');
+  const sound = document.getElementById('surebet-alert-sound');
+  const inactive = document.getElementById('surebet-alerts-inactive');
+  const volume = document.getElementById('surebet-alert-volume');
+  const volumeWrap = document.getElementById('surebet-alert-volume-wrap');
+  const volumeValue = document.getElementById('surebet-alert-volume-value');
+  enabled.checked = surebetNotificationSettings.enabled;
+  sound.checked = surebetNotificationSettings.soundEnabled;
+  inactive.checked = surebetNotificationSettings.onlyWhenInactive;
+  volume.value = String(surebetNotificationSettings.volume);
+  volumeValue.value = `${surebetNotificationSettings.volume}%`;
+  volumeValue.textContent = `${surebetNotificationSettings.volume}%`;
+  volumeWrap.hidden = !surebetNotificationSettings.soundEnabled;
+  surebetNotificationController = api.createController({
+    Notification: window.Notification,
+    playSound: playSurebetNotificationSound,
+    onOpen: openSurebetFromNotification,
+  });
+
+  enabled.addEventListener('change', async () => {
+    if (!enabled.checked) {
+      surebetNotificationSettings.enabled = false;
+      saveSurebetNotificationSettings();
+      surebetAlertStatus();
+      return;
+    }
+    // Permission is requested only in direct response to the user's explicit toggle.
+    const permission = await api.requestPermission(window);
+    if (permission === 'granted') {
+      surebetNotificationSettings.enabled = true;
+    } else {
+      surebetNotificationSettings.enabled = false;
+      enabled.checked = false;
+    }
+    saveSurebetNotificationSettings();
+    surebetAlertStatus();
+  });
+  sound.addEventListener('change', () => {
+    surebetNotificationSettings.soundEnabled = sound.checked;
+    volumeWrap.hidden = !sound.checked;
+    if (sound.checked) getSurebetAudioContext();
+    saveSurebetNotificationSettings();
+  });
+  inactive.addEventListener('change', () => {
+    surebetNotificationSettings.onlyWhenInactive = inactive.checked;
+    saveSurebetNotificationSettings();
+  });
+  volume.addEventListener('input', () => {
+    surebetNotificationSettings.volume = Number(volume.value);
+    volumeValue.value = `${volume.value}%`;
+    volumeValue.textContent = `${volume.value}%`;
+    saveSurebetNotificationSettings();
+  });
+  surebetAlertStatus();
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupSurebetNotificationSettings, { once: true });
+  else setupSurebetNotificationSettings();
+}
+
 function renderArbitrage() {
   clearTimeout(arbitrageExpiryTimer);
   const containerSurebets = document.getElementById('surebets-container');
@@ -3252,6 +3388,8 @@ function renderArbitrage() {
     }
   }
 
+  const currentFreshSurebets = verifiedFreshSurebets.slice();
+
   let nearArbs = (arbData.near_arbs || []).filter(a => {
     const freshMeta = computeDynamicFreshness(a);
     a._dynamicFreshness = freshMeta;
@@ -3310,6 +3448,17 @@ function renderArbitrage() {
     potentiallyStaleSurebets = potentiallyStaleSurebets.filter(filterFn);
     recentHistoricalSurebets = recentHistoricalSurebets.filter(filterFn);
     nearArbs = nearArbs.filter(filterFn);
+  }
+
+  if (surebetNotificationController) {
+    const confirmedFresh = currentFreshSurebets.filter(arb =>
+      arb.verification_status === 'confirmed' ||
+      ((arb.legs || []).length >= 2 && arb.legs.every(leg => leg.verification_status === 'confirmed'))
+    );
+    const confirmedKeys = new Set(confirmedFresh.map(window.SurebetNotifications.identity));
+    const displayedConfirmed = verifiedFreshSurebets.filter(arb => confirmedKeys.has(window.SurebetNotifications.identity(arb)));
+    const inactive = document.visibilityState !== 'visible' || !document.hasFocus();
+    surebetNotificationController.process(confirmedFresh, displayedConfirmed, surebetNotificationSettings, inactive);
   }
 
   // Render Hero KPI Banner
