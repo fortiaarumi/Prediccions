@@ -14,11 +14,19 @@ import os
 import platform
 import re
 import subprocess
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
+
+# Executing this file directly sets sys.path[0] to ``scripts/``. Add the
+# repository root explicitly so the production scraper imports work the same
+# way here as they do when the daily pipeline imports the module.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from scraper.winamax_scraper import (
     DEFAULT_MAX_FUTURE_SKEW_SECONDS,

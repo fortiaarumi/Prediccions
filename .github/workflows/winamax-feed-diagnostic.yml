@@ -17,8 +17,8 @@ concurrency:
 
 jobs:
   inspect-one-response:
-    # The marker makes the first diagnostic commit the only automatic probe.
-    # Follow-up edits and workflow reruns cannot issue additional requests.
+    # Only the single explicitly marked probe commit issues a source request.
+    # Ordinary follow-up edits and workflow reruns cannot issue requests.
     if: >-
       github.ref == 'refs/heads/codex/audit-winamax-combos-2026-12-01' &&
       contains(github.event.head_commit.message, '[diagnose-winamax-once]') &&
