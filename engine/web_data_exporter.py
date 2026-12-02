@@ -21,6 +21,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 import os
 import json
+import hashlib
 from zoneinfo import ZoneInfo
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -3215,6 +3216,11 @@ class WebDataExporter:
         frozen_daily_result: Optional[Dict[str, Any]] = None,
     ) -> Path:
         """Executa la canalització completa i genera 'web/data/data.json'."""
+        # Record the exact input versions used for this projection. If a local
+        # quote import changes either input while export is in progress, the
+        # final compare-and-swap must fail instead of overwriting newer data.
+        export_expected_data_digest = None
+        quote_store_generation = None
         print("\n" + "=" * 75)
         print("   🌐 EXPORTANT DADES PER A L'APP WEB (VERCEL) · data.json")
         print("=" * 75)
@@ -3237,8 +3243,9 @@ class WebDataExporter:
         existing_match_odds = {}
         if WEB_DATA_FILE.exists():
             try:
-                with open(WEB_DATA_FILE, "r", encoding="utf-8") as f:
-                    previous_data = json.load(f)
+                previous_bytes = WEB_DATA_FILE.read_bytes()
+                export_expected_data_digest = hashlib.sha256(previous_bytes).hexdigest()
+                previous_data = json.loads(previous_bytes.decode("utf-8"))
                 for c_id, c_obj in previous_data.get("predictions", {}).items():
                     for pm in c_obj.get("matches", []):
                         hid = pm.get("home_team", {}).get("id")
@@ -3273,6 +3280,19 @@ class WebDataExporter:
                                 }
             except Exception as e:
                 print(f"   [!] Error llegint memòria cau prèvia de {WEB_DATA_FILE}: {e}")
+
+        # Freeze one SQLite read snapshot for the whole export. Every fixture
+        # then sees the same committed quote-store generation, even if a new
+        # import arrives while the daily job is calculating predictions.
+        try:
+            from adapters.persistent_quote_store import LocalWinamaxQuoteStore
+            if not getattr(self.winamax, "_local_quote_snapshot_frozen", False):
+                self.winamax._local_quote_snapshot = LocalWinamaxQuoteStore().effective_snapshot(
+                    previous_data, now=datetime.now(timezone.utc)
+                )
+            quote_store_generation = self.winamax._local_quote_snapshot.get("store_generation", 0)
+        except Exception as exc:
+            print(f"   [!] No s'ha pogut congelar una generació del magatzem Winamax: {type(exc).__name__}")
 
         for match_key, odds in (preloaded_winamax_odds or {}).items():
             if has_current_cycle_winamax_result(odds):
@@ -3595,10 +3615,22 @@ class WebDataExporter:
         for section in ("predictions", "value_bets", "archived_unverified_bets", "combos", "daily_combos"):
             payload[section] = strip_predictive_legacy_sources(payload.get(section))
 
-        # 6. Escriure a fitxer
+        # 6. Escriure una projecció atòmica perquè una interrupció no deixi
+        #    data.json truncat entre execucions del pipeline.
         WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with open(WEB_DATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
+        from adapters.quote_refresh import atomic_write_json, file_sha256
+        atomic_write_json(WEB_DATA_FILE, payload, export_expected_data_digest)
+
+        # La base local és la font duradora; el JSON és una projecció. Marca
+        # la generació exportada només després del reemplaçament atòmic.
+        try:
+            from adapters.persistent_quote_store import LocalWinamaxQuoteStore
+            if quote_store_generation is not None:
+                LocalWinamaxQuoteStore().mark_exported(
+                    file_sha256(WEB_DATA_FILE), generation=quote_store_generation
+                )
+        except Exception as exc:
+            print(f"   [!] No s'ha pogut confirmar l'exportació del magatzem Winamax: {type(exc).__name__}")
 
         size_kb = WEB_DATA_FILE.stat().st_size / 1024.0
         print(f"\n[ÈXIT] Dades exportades a: {WEB_DATA_FILE}")

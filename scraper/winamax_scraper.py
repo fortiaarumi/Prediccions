@@ -399,6 +399,11 @@ class WinamaxScraper:
         self._football_feed_error: Optional[str] = None
         self._football_feed_http_status: Optional[int] = None
         self._detail_fetch_error: Optional[str] = None
+        # Optional local-only fallback. The sidecar is read-only here and is
+        # never created by the scraper or shared with Supabase/GitHub.
+        self._local_quote_store = None
+        self._local_quote_snapshot: Optional[Dict[str, Any]] = None
+        self._local_quote_snapshot_frozen = False
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.max_odds_age_hours = float(
@@ -2134,4 +2139,21 @@ class WinamaxScraper:
         else:
             odds_data["lookup_status"] = "NO_EVENTS_FOR_COMPETITION"
 
+        try:
+            if getattr(self, "_local_quote_store", None) is None:
+                from adapters.persistent_quote_store import LocalWinamaxQuoteStore
+                self._local_quote_store = LocalWinamaxQuoteStore()
+            reference_time = now if now is not None and now.tzinfo is not None else datetime.now(timezone.utc)
+            persisted = self._local_quote_store.lookup_odds(
+                comp_id, home_team, away_team, match_date_time, now=reference_time,
+                validated_snapshot=getattr(self, "_local_quote_snapshot", None),
+            )
+            if persisted is not None:
+                from adapters.persistent_quote_store import choose_persisted_fallback
+                odds_data = choose_persisted_fallback(odds_data, persisted) or odds_data
+        except Exception as exc:
+            odds_data.setdefault("diagnostics", {})["local_quote_store"] = {
+                "status": "unavailable",
+                "error_type": type(exc).__name__,
+            }
         return odds_data
