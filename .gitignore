@@ -29,6 +29,8 @@ Thumbs.db
 data/*.bak*
 data/*.db.bak*
 data/test_*.db
+# Private local-only SurebetMonitor imports; never publish raw captures.
+data/winamax_quote_store.sqlite3*
 
 # Estat local i bloquejos de Cost Guard
 data/cost_guard_state.json

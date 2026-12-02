@@ -489,6 +489,12 @@ def get_upcoming_round_info(comp_id: str, db: DatabaseManager = None) -> Optiona
 def run_daily_autonomous_check(force: bool = False):
     pipeline_started = datetime.now(timezone.utc)
     pipeline_started_iso = pipeline_started.isoformat()
+    local_quote_snapshot = None
+    try:
+        from adapters.persistent_quote_store import LocalWinamaxQuoteStore
+        local_quote_snapshot = LocalWinamaxQuoteStore().effective_snapshot(now=pipeline_started)
+    except Exception as exc:
+        print(f"[!] Magatzem local Winamax no disponible; el pipeline continua: {type(exc).__name__}")
     print("\n" + "=" * 80)
     print(f"   🤖 EXECUTOR AUTÒNOM DIARI DE PREDICCIONS · {datetime.now().strftime('%d/%m/%Y %H:%M')}")
     print("=" * 80)
@@ -658,6 +664,9 @@ def run_daily_autonomous_check(force: bool = False):
     else:
         print(f"\n[*] FASE 3: Generant prediccions per a: {', '.join(leagues_to_predict)}...")
         predictor = JornadaPredictor(db=db)
+        if local_quote_snapshot is not None:
+            predictor.winamax._local_quote_snapshot = local_quote_snapshot
+            predictor.winamax._local_quote_snapshot_frozen = True
 
         for comp in leagues_to_predict:
             j = round_infos[comp]["jornada"]
@@ -735,6 +744,9 @@ def run_daily_autonomous_check(force: bool = False):
     # Obtenir tots els partits d'avui de totes les 7 competicions (no només les que s'han predit en aquest cicle)
     from engine.web_data_exporter import WebDataExporter, COMPETITIONS_META
     exporter = WebDataExporter(db=db)
+    if local_quote_snapshot is not None:
+        exporter.winamax._local_quote_snapshot = local_quote_snapshot
+        exporter.winamax._local_quote_snapshot_frozen = True
 
     # Neteja de seguretat: assegurar que mai quedi cap combinada futura (> today_iso) registrada per error
     purged_cnt = db.purge_future_daily_combos(today_iso)
@@ -843,6 +855,9 @@ def run_daily_autonomous_check(force: bool = False):
         from engine.web_data_exporter import WebDataExporter
 
         exporter = WebDataExporter(db=db)
+        if local_quote_snapshot is not None:
+            exporter.winamax._local_quote_snapshot = local_quote_snapshot
+            exporter.winamax._local_quote_snapshot_frozen = True
         exported_path = exporter.export_all(
             ingested_matches=all_newly_ingested_matches,
             evaluated_combos=all_evaluated_combos,

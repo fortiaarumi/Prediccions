@@ -29,6 +29,7 @@ SNAPSHOT_SCHEMA = "prediccions.validated-odds-capture/v1"
 MAX_AGE_SECONDS = 2 * 60 * 60
 MAX_FUTURE_SKEW_SECONDS = 300
 APPLY_AS_OF_TOLERANCE_SECONDS = 60
+MAX_SELECTION_CAPTURE_SKEW_SECONDS = 60
 
 _REQUIRED = {
     "1X2": {"HOME", "DRAW", "AWAY"},
@@ -110,7 +111,7 @@ def _group_key(group: dict[str, Any]) -> tuple[str, str, str, str]:
 
 def _validate_group(
     group: Any,
-    source_capture_id: str,
+    source_capture_ids: set[str],
     as_of: datetime,
     *,
     max_age_seconds: int,
@@ -137,7 +138,8 @@ def _validate_group(
     capture_group = str(group.get("capture_group") or "").strip()
     if not raw_ref or capture_group != raw_ref:
         return None, "missing_or_inconsistent_raw_ref"
-    if str(group.get("capture_id") or "") != source_capture_id:
+    group_capture_id = str(group.get("capture_id") or "")
+    if group_capture_id not in source_capture_ids:
         return None, "market_capture_id_mismatch"
     selections = group.get("selections")
     if not isinstance(selections, dict) or set(selections) != required:
@@ -174,13 +176,19 @@ def _validate_group(
             "decimal_odds": odd,
             "captured_at": _iso(captured),
         }
-    if len(capture_times) != 1 or len(source_refs) != 1:
+    if len(source_refs) != 1:
         return None, "mixed_selection_captures"
-    group_time = next(iter(capture_times))
+    # SurebetMonitor persists selections as separate SQLite rows. Their
+    # original timestamps naturally differ by milliseconds even when the
+    # same raw market capture produced all selections. Keep every original
+    # timestamp, but reject groups spread over a minute as mixed captures.
+    if not capture_times or (max(capture_times) - min(capture_times)).total_seconds() > MAX_SELECTION_CAPTURE_SKEW_SECONDS:
+        return None, "mixed_selection_captures"
+    group_time = max(capture_times)
     result = copy.deepcopy(group)
     result["market_type"] = market
     result["period"] = "ft" if str(group.get("period") or "ft").casefold() in {"ft", "full_time", "fulltime"} else str(group.get("period"))
-    result["capture_id"] = source_capture_id
+    result["capture_id"] = group_capture_id
     result["raw_ref"] = raw_ref
     result["captured_at"] = _iso(group_time)
     result["selections"] = normalized
@@ -188,14 +196,14 @@ def _validate_group(
 
 
 def _select_groups(
-    fixture: dict[str, Any], source_capture_id: str, as_of: datetime,
+    fixture: dict[str, Any], source_capture_ids: set[str], as_of: datetime,
     *, max_age_seconds: int, max_future_skew_seconds: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     selected: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     rejected: list[dict[str, str]] = []
     for raw_group in fixture.get("groups", []) if isinstance(fixture.get("groups"), list) else []:
         group, reason = _validate_group(
-            raw_group, source_capture_id, as_of,
+            raw_group, source_capture_ids, as_of,
             max_age_seconds=max_age_seconds,
             max_future_skew_seconds=max_future_skew_seconds,
         )
@@ -286,6 +294,7 @@ def _market_maps(groups: list[dict[str, Any]]) -> dict[str, Any]:
             "period": period,
             "line": line or None,
             "variant": group.get("variant"),
+            "source_capture_id": group.get("capture_id"),
             "raw_ref": group["raw_ref"],
             "captured_at": group["captured_at"],
             "selections": copy.deepcopy(group["selections"]),
@@ -475,7 +484,7 @@ def _single_markets(match: dict[str, Any], groups: list[dict[str, Any]], source_
                 "source_updated_at": quote.get("source_updated_at"),
                 "raw_ref": quote.get("raw_ref"),
                 "snapshot_ids": list(quote.get("snapshot_ids") or []),
-                "source_capture_id": source_capture_id,
+                "source_capture_id": str(group.get("capture_id") or source_capture_id),
                 "matchup": f"{_team(match.get('home_team'))} vs {_team(match.get('away_team'))}",
                 "competition_id": match.get("competition_id"),
                 "date": match.get("date"),
@@ -579,23 +588,35 @@ def _day_group_has_started(predictions: dict[str, Any], date_key: str, now: date
 
 
 def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, Any], dict[str, Any]]], now: datetime, source_capture_id: str) -> dict[str, Any]:
-    counts = {"daily_dates_recalculated": [], "jornades_recalculated": []}
+    counts = {
+        "daily_dates_recalculated": [], "jornades_recalculated": [],
+        "daily_dates_skipped_started": [], "jornades_skipped_started": [],
+        "daily_dates_not_today": [],
+        "daily_recommendations_generated": {},
+        "jornada_recommendations_generated": {},
+    }
     if not refreshed:
         return counts
     today = now.astimezone(ZoneInfo("Europe/Madrid")).date().isoformat()
     engine = ComboBetEngine()
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_round: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    used_capture_ids: set[str] = set()
     for match, market_view in refreshed:
         date_key = _date_key(match.get("date"))
-        if not date_key or date_key != today:
-            continue
+        match_capture_ids = {
+            str(item.get("source_capture_id"))
+            for item in (market_view.get("market_groups") or [])
+            if item.get("source_capture_id")
+        }
+        if date_key:
+            used_capture_ids.update(match_capture_ids)
         engine_match = copy.deepcopy(match)
         captured_markets = [
             item for item in (match.get("markets") or [])
             if isinstance(item, dict)
             and _is_winamax_market(item)
-            and str(item.get("source_capture_id") or "") == source_capture_id
+            and str(item.get("source_capture_id") or "") in match_capture_ids
         ]
         engine_match.update({
             "matchup": f"{_team(match.get('home_team'))} vs {_team(match.get('away_team'))}",
@@ -604,21 +625,27 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
             "markets": copy.deepcopy(captured_markets),
             "odds_source": "WINAMAX",
         })
-        by_day[date_key].append(engine_match)
         jornada = match.get("jornada")
         if jornada is not None and str(jornada).strip():
             by_round[(str(match.get("competition_id") or ""), str(jornada))].append(engine_match)
+        if date_key == today:
+            by_day[date_key].append(engine_match)
+
+    all_dates = sorted({_date_key(match.get("date")) for match, _ in refreshed if _date_key(match.get("date"))})
+    counts["daily_dates_not_today"] = [date for date in all_dates if date != today]
 
     daily = data.setdefault("daily_combos", {})
     daily_by_date = daily.setdefault("by_date", {})
     for date_key, matches in by_day.items():
         if _day_group_has_started(data.get("predictions", {}), date_key, now):
+            counts["daily_dates_skipped_started"].append(date_key)
             continue
         suite = engine.generate_daily_combos_suite(matches)
         record = _formatted_suite(suite, date_key=date_key)
         record["date"] = date_key
         record["formatted_date"] = daily_by_date.get(date_key, {}).get("formatted_date", date_key)
         record["source_capture_id"] = source_capture_id
+        record["source_capture_ids"] = sorted(used_capture_ids)
         date_group_times = [
             quote["captured_at"]
             for match, view in refreshed
@@ -627,6 +654,9 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
         ]
         record["captured_at"] = min(date_group_times) if date_group_times else None
         daily_by_date[date_key] = record
+        counts["daily_recommendations_generated"][date_key] = sum(
+            len(record.get(category) or []) for category in ("safe", "semi", "risky")
+        )
         info = next((item for item in daily.get("available_dates", []) if item.get("date") == date_key), None)
         if info is not None:
             info["matches_count"] = record["matches_count"]
@@ -634,6 +664,9 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
         counts["daily_dates_recalculated"].append(date_key)
 
     active_date = daily.get("active_date") or today
+    if today in daily_by_date and not _day_group_has_started(data.get("predictions", {}), today, now):
+        active_date = today
+        daily["active_date"] = today
     active = daily_by_date.get(active_date, {})
     daily.update({key: copy.deepcopy(active.get(key, [] if key in {"safe", "semi", "risky"} else {})) for key in (
         "safe", "semi", "risky", "unavailable_reasons", "diagnostics", "has_matches", "matches_count", "league_note"
@@ -658,11 +691,16 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
         if any(str(item.get("status") or "").upper() in _FINISHED_STATUSES or
                ((_kickoff(item.get("date")) is not None) and _kickoff(item.get("date")) <= now)
                for item in all_round_matches):
+            counts["jornades_skipped_started"].append(f"{competition_id}:J{jornada}")
             continue
         suite = _formatted_suite(engine.analyze_jornada_combos(matches), date_key=today,
                                  competition_id=competition_id, jornada=round_id)
         suite.update({"competition_id": competition_id, "jornada": round_id,
-                      "source_capture_id": source_capture_id})
+                      "source_capture_id": source_capture_id,
+                      "source_capture_ids": sorted(used_capture_ids)})
+        counts["jornada_recommendations_generated"][f"{competition_id}:J{jornada}"] = sum(
+            len(suite.get(category) or []) for category in ("safe", "semi", "risky")
+        )
         by_jornada = existing_comp.setdefault("by_jornada", {})
         by_jornada[jornada] = suite
         if str(existing_comp.get("active_jornada")) == jornada or not existing_comp.get("active_jornada"):
@@ -676,8 +714,12 @@ def _apply_fixture(match: dict[str, Any], fixture: dict[str, Any], groups: list[
                    as_of: datetime, source_capture_id: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     odds = _market_maps(groups)
     timestamps = [_parse_aware(item["captured_at"]) for item in odds["market_groups"]]
-    oldest = min(item for item in timestamps if item is not None)
-    age = max(0.0, (as_of - oldest).total_seconds())
+    one_x_two_time = next((
+        _parse_aware(group.get("captured_at")) for group in groups
+        if group.get("market_type") == "1X2" and group.get("period", "ft") == "ft"
+    ), None)
+    group_time = one_x_two_time or min(item for item in timestamps if item is not None)
+    age = max(0.0, (as_of - group_time).total_seconds())
     event_id = str(fixture.get("provider_event_id") or "")
     home, away = _team(match.get("home_team")), _team(match.get("away_team"))
     event_url = fixture.get("event_url") or (f"https://www.winamax.es/apuestas-deportivas/match/{event_id}" if event_id.isdecimal() else "https://www.winamax.es")
@@ -688,7 +730,7 @@ def _apply_fixture(match: dict[str, Any], fixture: dict[str, Any], groups: list[
         "matched_title": f"{home} vs {away}",
         "matched": True,
         "tournament_id": fixture.get("provider_competition"),
-        "captured_at": _iso(oldest),
+        "captured_at": _iso(group_time),
         "freshness": "FRESH",
         "is_stale": False,
         "freshness_reason": "ok",
@@ -703,6 +745,7 @@ def _apply_fixture(match: dict[str, Any], fixture: dict[str, Any], groups: list[
         "lookup_status": "MATCHED_WITH_1X2",
         "feed_integrity": "COMPLETE",
         "source_capture_id": source_capture_id,
+        "source_capture_ids": sorted({str(group.get("capture_id")) for group in groups if group.get("capture_id")}),
         "diagnostics": {"refresh": {"source_capture_id": source_capture_id, "markets_imported": len(odds["market_groups"])}},
     })
     match["odds_winamax"] = odds
@@ -758,6 +801,12 @@ def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: date
     source_capture_id = str(snapshot.get("source_capture_id") or "").strip()
     if not source_capture_id:
         raise SnapshotRejected("source_capture_id is required")
+    source_capture_ids = {
+        str(value).strip() for value in (snapshot.get("source_capture_ids") or [source_capture_id])
+        if str(value).strip()
+    }
+    if not source_capture_ids or source_capture_id not in source_capture_ids:
+        raise SnapshotRejected("source_capture_ids must include source_capture_id")
     if snapshot.get("historical_replay_only") is True:
         raise SnapshotRejected("historical replay snapshots can never be refreshed")
     snapshot_publishable = snapshot.get("publishable") is True
@@ -815,7 +864,11 @@ def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: date
                 "import_reason_code": fixture.get("import_reason_code"),
             })
             continue
-        if str(fixture.get("source_capture_id") or "") != source_capture_id:
+        fixture_capture_ids = {
+            str(value).strip() for value in (fixture.get("source_capture_ids") or [fixture.get("source_capture_id")])
+            if str(value).strip()
+        }
+        if not fixture_capture_ids or not fixture_capture_ids.issubset(source_capture_ids):
             skipped.append({"target_match_id": target_id, "reason": "fixture_capture_id_mismatch"})
             continue
         kickoff = _kickoff(match.get("date"))
@@ -827,7 +880,7 @@ def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: date
             continue
 
         groups, group_rejections = _select_groups(
-            fixture, source_capture_id, as_of,
+            fixture, source_capture_ids, as_of,
             max_age_seconds=max_age,
             max_future_skew_seconds=max_skew,
         )
@@ -894,11 +947,17 @@ def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: date
             "updated_match_ids": sorted(updated_ids),
         }
     else:
-        combo_counts = {"daily_dates_recalculated": [], "jornades_recalculated": []}
+        combo_counts = {
+            "daily_dates_recalculated": [], "jornades_recalculated": [],
+            "daily_dates_skipped_started": [], "jornades_skipped_started": [],
+            "daily_dates_not_today": [], "daily_recommendations_generated": {},
+            "jornada_recommendations_generated": {},
+        }
 
     plan = {
         "schema": SNAPSHOT_SCHEMA,
         "source_capture_id": source_capture_id,
+        "source_capture_ids": sorted(source_capture_ids),
         "bookmaker": "WINAMAX",
         "snapshot_as_of": _iso(as_of),
         "report_created_at": _iso(current),
@@ -922,15 +981,15 @@ def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: date
         },
         "limitations": [
             "No prediction model is recalculated.",
-            "Only complete, active, same-capture market groups are imported.",
-            "Combos use matches from this single validated source capture only.",
+            "Only complete, active market groups with internally consistent source captures are imported.",
+            "Combos receive only Winamax markets from individually validated capture IDs.",
             "No missing market or selection is synthesized.",
         ],
     }
     return proposed, plan
 
 
-def atomic_write_json(path: str | Path, payload: dict[str, Any], expected_sha256: str) -> None:
+def atomic_write_json(path: str | Path, payload: dict[str, Any], expected_sha256: str | None) -> None:
     """Atomically replace JSON only if no concurrent writer changed the source."""
     target = Path(path).resolve()
     lock = target.with_name(target.name + ".quote-refresh.lock")
@@ -944,7 +1003,7 @@ def atomic_write_json(path: str | Path, payload: dict[str, Any], expected_sha256
         os.write(lock_fd, f"pid={os.getpid()}\ncreated_at={_iso(datetime.now(timezone.utc))}\n".encode("utf-8"))
         os.fsync(lock_fd)
         os.close(lock_fd)
-        actual = hashlib.sha256(target.read_bytes()).hexdigest()
+        actual = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
         if actual != expected_sha256:
             raise RuntimeError("target JSON changed after dry-run; rebuild the plan before applying")
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="\n", dir=target.parent, suffix=".tmp", delete=False) as handle:

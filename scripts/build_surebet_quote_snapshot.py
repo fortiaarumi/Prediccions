@@ -38,6 +38,8 @@ def _prediction_fixtures(data: dict[str, Any]):
                 "home_team": match.get("home_team"),
                 "away_team": match.get("away_team"),
                 "date": match.get("date"),
+                "status": match.get("status"),
+                "jornada": match.get("jornada"),
             }
 
 

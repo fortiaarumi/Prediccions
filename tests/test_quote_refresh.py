@@ -157,6 +157,36 @@ def test_dry_run_refreshes_copy_and_recalculates_existing_engines() -> None:
     assert proposed["daily_combos"]["by_date"]["2026-12-02"]["source_capture_id"] == CAPTURE_ID
 
 
+def test_jornada_recalculation_uses_all_future_matches_and_advances_active_day(monkeypatch) -> None:
+    import adapters.quote_refresh as refresh
+
+    one = _match("LALIGA_J16_A_B", "Alaves", "Espanyol", 16)
+    two = _match("LALIGA_J16_C_D", "Getafe", "Osasuna", 16)
+    two["date"] = "03.12.2026 21:00"
+    data = _data(one, two)
+    data["daily_combos"]["active_date"] = "2026-12-01"
+    calls = []
+
+    class CapturingComboEngine:
+        def generate_daily_combos_suite(self, matches):
+            calls.append(("daily", copy.deepcopy(matches)))
+            return {"safe": [], "semi": [], "risky": [], "has_matches": True,
+                    "matches_count": len(matches), "unavailable_reasons": {}, "diagnostics": {}}
+
+        def analyze_jornada_combos(self, matches):
+            calls.append(("jornada", copy.deepcopy(matches)))
+            return {"safe": [], "semi": [], "risky": [], "has_matches": True,
+                    "matches_count": len(matches), "unavailable_reasons": {}, "diagnostics": {}}
+
+    monkeypatch.setattr(refresh, "ComboBetEngine", CapturingComboEngine)
+    proposed, plan = prepare_refresh(data, _snapshot([_fixture(one), _fixture(two)]), now=NOW)
+
+    assert plan["combo_recalculation"]["daily_dates_recalculated"] == ["2026-12-02"]
+    assert plan["combo_recalculation"]["jornades_recalculated"] == ["LALIGA:J16"]
+    assert len(next(matches for kind, matches in calls if kind == "jornada")) == 2
+    assert proposed["daily_combos"]["active_date"] == "2026-12-02"
+
+
 def test_winamax_combo_recalculation_excludes_other_bookmaker_markets(monkeypatch) -> None:
     import adapters.quote_refresh as refresh
 
@@ -216,15 +246,38 @@ def test_stale_capture_is_rejected_without_updates() -> None:
     assert proposed["predictions"]["LALIGA"]["matches"][0]["odds_winamax"] == {}
 
 
-def test_mixed_selection_times_and_raw_refs_are_rejected() -> None:
+def test_small_selection_timestamp_skew_in_one_capture_is_accepted_and_preserved() -> None:
     match = _match("LALIGA_J16_A_B", "Alaves", "Espanyol", 16)
-    mixed = _group()
-    mixed["selections"]["DRAW"]["captured_at"] = NOW.replace(second=1).isoformat()
-    mixed["selections"]["AWAY"]["raw_ref"] = "other-payload"
-    _, plan = prepare_refresh(_data(match), _snapshot([_fixture(match, [mixed])]), now=NOW)
+    group = _group()
+    group["selections"]["DRAW"]["captured_at"] = NOW.replace(microsecond=20_000).isoformat()
+    group["selections"]["AWAY"]["captured_at"] = NOW.replace(microsecond=40_000).isoformat()
+    proposed, plan = prepare_refresh(_data(match), _snapshot([_fixture(match, [group])]), now=NOW)
+
+    assert plan["updated_matches"] == 1
+    quotes = proposed["predictions"]["LALIGA"]["matches"][0]["odds_winamax"]["market_groups"][0]["selections"]
+    assert quotes["HOME"]["captured_at"] == NOW.isoformat()
+    assert quotes["DRAW"]["captured_at"] == NOW.replace(microsecond=20_000).isoformat()
+    assert quotes["AWAY"]["captured_at"] == NOW.replace(microsecond=40_000).isoformat()
+
+
+def test_selection_timestamp_skew_over_one_minute_is_rejected() -> None:
+    match = _match("LALIGA_J16_A_B", "Alaves", "Espanyol", 16)
+    group = _group()
+    group["selections"]["AWAY"]["captured_at"] = NOW.replace(minute=1, second=1).isoformat()
+    _, plan = prepare_refresh(_data(match), _snapshot([_fixture(match, [group])]), now=NOW)
 
     assert plan["updated_matches"] == 0
-    assert plan["rejected_groups"][0]["reason"] in {"selection_raw_ref_mismatch", "mixed_selection_captures"}
+    assert plan["rejected_groups"][0]["reason"] == "mixed_selection_captures"
+
+
+def test_mixed_selection_raw_refs_are_rejected() -> None:
+    match = _match("LALIGA_J16_A_B", "Alaves", "Espanyol", 16)
+    group = _group()
+    group["selections"]["AWAY"]["raw_ref"] = "other-payload"
+    _, plan = prepare_refresh(_data(match), _snapshot([_fixture(match, [group])]), now=NOW)
+
+    assert plan["updated_matches"] == 0
+    assert plan["rejected_groups"][0]["reason"] == "selection_raw_ref_mismatch"
 
 
 def test_newer_existing_quote_is_preserved() -> None:
