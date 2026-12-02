@@ -1,5 +1,51 @@
 [
   {
+    "date": "2026-12-02",
+    "timestamp": "2026-12-02T11:54:45.063093",
+    "title": "Actualització Diària del Model · 02/12/2026",
+    "badge": "Diari (08:00 UTC)",
+    "badge_type": "primary",
+    "items": [
+      "⚽ S'han ingesta resultats oficials i mètriques de 1 partit(s) disputat(s):",
+      "   • [PREMIER J13] Coventry 2 - 0 Ipswich | xG: 2.13-1.09 | Targetes: 2 🟨 | Córners: 11 🚩 | Àrbitre: Kitchen A.",
+      "📊 Actualització de Power Rànquings Elo:",
+      "   • Coventry (+14.5 ➔ 1521.1) | Ipswich (-14.5 ➔ 1480.7)",
+      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
+      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada."
+    ],
+    "matches": [
+      {
+        "match_id": "PREMIER_2026-2027_4vX7BnAT",
+        "competition_id": "PREMIER",
+        "jornada": 13,
+        "home_team": "Coventry",
+        "away_team": "Ipswich",
+        "home_team_id": "COV",
+        "away_team_id": "IPS",
+        "home_goals": 2,
+        "away_goals": 0,
+        "score": "2 - 0",
+        "home_xg": 2.13,
+        "away_xg": 1.09,
+        "home_yellow_cards": 0,
+        "away_yellow_cards": 2,
+        "home_red_cards": 0,
+        "away_red_cards": 0,
+        "home_corners": 4,
+        "away_corners": 7,
+        "referee": "Kitchen A.",
+        "elo_change_home": 14.5,
+        "elo_change_away": -14.5,
+        "new_elo_home": 1521.1,
+        "new_elo_away": 1480.7,
+        "date": "01.12.2026 20:00"
+      }
+    ],
+    "combos_evaluated": [],
+    "combos_generated": [],
+    "referee_updates": []
+  },
+  {
     "date": "2026-12-01",
     "timestamp": "2026-12-01T11:01:53.853526",
     "title": "Actualització Diària del Model · 01/12/2026",
@@ -2787,24 +2833,6 @@
     "date": "2026-11-03",
     "timestamp": "2026-11-03T14:31:15.456019",
     "title": "Actualització Diària del Model · 03/11/2026",
-    "badge": "Diari (08:00 UTC)",
-    "badge_type": "primary",
-    "items": [
-      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
-      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
-      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
-      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
-      "ℹ️ Sincronització de les darreres dades i mètriques del model."
-    ],
-    "matches": [],
-    "combos_evaluated": [],
-    "combos_generated": [],
-    "referee_updates": []
-  },
-  {
-    "date": "2026-11-02",
-    "timestamp": "2026-11-02T16:20:18.369361",
-    "title": "Actualització Diària del Model · 02/11/2026",
     "badge": "Diari (08:00 UTC)",
     "badge_type": "primary",
     "items": [
