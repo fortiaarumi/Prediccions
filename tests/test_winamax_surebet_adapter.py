@@ -263,3 +263,41 @@ def test_import_preserves_original_snapshot_provenance_and_historical_only_statu
     assert group["selections"]["HOME"]["raw_ref"] == "raw-1"
     assert group["selections"]["HOME"]["market_id"] == "market-1x2"
     assert group["selections"]["HOME"]["selection_id"] == "selection-HOME"
+
+
+def test_detailed_market_responses_keep_independent_capture_timestamps():
+    capture = _capture()
+    rows = _market_rows()
+    for row in rows:
+        row["captured_at"] = "2026-12-01T18:00:00+00:00"
+    for row_id, selection, odd in ((4, "OVER", 2.0), (5, "UNDER", 1.8)):
+        rows.append({
+            "id": row_id,
+            "event_id": "event-1",
+            "competition": "España - LaLiga",
+            "start_time_utc": EVENT_START,
+            "raw_ref": "raw-goals-detail-response",
+            "market_type": "OVER_UNDER",
+            "market_period": "ft",
+            "market_line": "2.5",
+            "market_variant": "goals",
+            "selection": selection,
+            "odds_status": "active",
+            "decimal_odds": odd,
+            "market_id": "market-goals-2.5",
+            "selection_id": f"selection-{selection}",
+            "phase": "prematch",
+            "captured_at": "2026-12-01T18:00:45+00:00",
+            "source_updated_at": "2026-12-01T18:00:45+00:00",
+            "freshness": "FRESH",
+        })
+    capture["quotes"] = rows
+
+    imported = import_fixture(capture, FIXTURE)
+
+    assert imported["status"] == "matched"
+    groups = {group["market_type"]: group for group in imported["market_groups"]}
+    assert groups["1X2"]["selections"]["HOME"]["captured_at"] == "2026-12-01T18:00:00+00:00"
+    assert groups["GOALS_OU"]["selections"]["OVER"]["captured_at"] == "2026-12-01T18:00:45+00:00"
+    assert groups["GOALS_OU"]["raw_ref"] == "raw-goals-detail-response"
+    assert groups["1X2"]["raw_ref"] == "raw-1"

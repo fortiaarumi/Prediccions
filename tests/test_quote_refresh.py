@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -258,6 +258,24 @@ def test_small_selection_timestamp_skew_in_one_capture_is_accepted_and_preserved
     assert quotes["HOME"]["captured_at"] == NOW.isoformat()
     assert quotes["DRAW"]["captured_at"] == NOW.replace(microsecond=20_000).isoformat()
     assert quotes["AWAY"]["captured_at"] == NOW.replace(microsecond=40_000).isoformat()
+
+
+def test_different_market_responses_keep_independent_capture_times() -> None:
+    match = _match("LALIGA_J16_A_B", "Alaves", "Espanyol", 16)
+    first_market = _group(captured_at=NOW)
+    second_market = _totals_group("GOALS_OU", "2.5", {"OVER": 2.0, "UNDER": 1.8})
+    later_capture = NOW + timedelta(minutes=5)
+    for selection in second_market["selections"].values():
+        selection["captured_at"] = later_capture.isoformat()
+    proposed, plan = prepare_refresh(
+        _data(match), _snapshot([_fixture(match, [first_market, second_market])], as_of=later_capture), now=later_capture
+    )
+
+    assert plan["updated_matches"] == 1
+    groups = proposed["predictions"]["LALIGA"]["matches"][0]["odds_winamax"]["market_groups"]
+    by_market = {group["market_type"]: group for group in groups}
+    assert by_market["1X2"]["selections"]["HOME"]["captured_at"] == NOW.isoformat()
+    assert by_market["GOALS_OU"]["selections"]["OVER"]["captured_at"] == later_capture.isoformat()
 
 
 def test_selection_timestamp_skew_over_one_minute_is_rejected() -> None:

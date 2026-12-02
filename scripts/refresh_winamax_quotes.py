@@ -150,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
         proposed, plan = prepare_refresh(data, snapshot, now=now)
         expected_digest = file_sha256(target)
         result = summarize(snapshot, proposed, plan)
+        if args.persist_local:
+            result["mode"] = "persist_local"
         result["target_data"] = str(target.resolve())
         result["target_sha256"] = expected_digest
 

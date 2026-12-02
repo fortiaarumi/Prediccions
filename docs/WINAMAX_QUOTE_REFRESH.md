@@ -31,6 +31,16 @@ python scripts/refresh_winamax_quotes.py
 
 El punt d'entrada rebutja iniciar-se si la base de dades indica un run Winamax actiu. No executa cap altra casa.
 
+## Frontera entre persistència local i núvol
+
+El sidecar SQLite és a l'ordinador local i està ignorat per Git. Un runner net de GitHub Actions no el rep ni el pot llegir; el flux `.github/workflows/daily_pipeline.yml` només conserva `data/laliga.db`, estat, changelog i `web/data/data.json`. Per tant, una importació local no es converteix en persistència compartida pel fet de publicar `data.json`.
+
+Si el runner no troba quotes fresques en la captura directa, l'exportador pot recuperar valors del `data.json` anterior només com a còpia desconeguda/obsoleta. Aquests valors no són elegibles per a apostes de valor. Les combinades congelades provenen de la base `data/laliga.db`; el refresc local independent només actualitza `data.json`, així que les combinades que només s'hagin generat en aquell export poden ser substituïdes pel següent pipeline. No s'ha de comptar amb el JSON publicat com a magatzem durador de quotes o combinades locals.
+
+Per compartir persistència entre l'ordinador i GitHub Actions, l'opció compatible amb la infraestructura actual és un magatzem nou i separat dins del mateix projecte Supabase, amb upsert transaccional per partit/mercat i timestamp d'origen, procedència, `source_capture_id` i estats explícits. El runner llegiria una generació consistent i només faria fallback a grups amb menys de dues hores; una captura invàlida no esborraria cap grup vàlid i un tombstone fresc `suspended`/`removed` sí que el retiraria. Això requereix una taula o espai d'emmagatzematge nou, polítiques d'accés i una migració; cap taula activa s'ha modificat ni s'ha desplegat aquesta arquitectura. Reutilitzar el projecte no afegeix necessàriament un servei de pagament, però l'absència de cost només es pot confirmar contra el pla i l'ús actuals de Supabase.
+
+La viabilitat tècnica no concedeix drets de redistribució. Fins a tenir autorització per publicar preus i metadades de Winamax, el magatzem compartit i l'export públic no s'han d'habilitar per a aquestes quotes.
+
 ## Persistència i coherència
 
 La font de veritat de les importacions és el sidecar SQLite local `data/winamax_quote_store.sqlite3`, ignorat per Git. No reutilitzem la base activa `data/laliga.db`, que guarda partits/rànquings/combinades i no té una taula de captures de quotes. Un sidecar evita canviar-ne l'esquema compartit amb el pipeline diari i separa clarament les quotes privades importades. SQLite proporciona transaccions, unicitat per `source_capture_id` i run, lectura concurrent consistent i un comptador de generacions.
@@ -47,6 +57,7 @@ SQLite és la font duradora i `data.json` n'és una projecció. Es confirma prim
 
 - Les correspondències requereixen competició, equips en ordre i inici UTC exacte validats per la font. No es fan associacions aproximades.
 - Només entren grups complets, actius i amb totes les seleccions requerides; els timestamps originals es conserven i la dispersió interna màxima acceptada és un minut, per permetre les insercions de seleccions consecutives al mateix `raw_ref`.
+- Cada grup conserva el `raw_ref` i els timestamps de la resposta d'origen. Grups 1X2, totals, córners o targetes obtinguts en respostes diferents poden tenir timestamps diferents; no es força un únic timestamp per run. La captura real run 292 només contenia 1X2 amb un timestamp comú, així que la variació entre mercats s'ha validat pel codi d'agrupació i els fixtures de regressió, no per aquell run.
 - Les apostes de valor es recalculen amb les probabilitats ja exportades. No es recalcula el model.
 - Les combinades reben únicament mercats Winamax dels IDs de captura verificats per cada partit. Quotes d'altres cases es poden mantenir al registre visible però s'exclouen de l'engine de combinades.
 - Les combinades del dia només es regeneren per a la data actual si encara no ha començat; les combinades de jornada es regeneren només si cap partit de la jornada no ha començat.
