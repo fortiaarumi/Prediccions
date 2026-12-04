@@ -182,7 +182,7 @@ def players_similar(p1_raw: str, p2_raw: str) -> bool:
     if l1 == l2:
         if f1 == f2:
             return True
-        if min(len(f1), len(f2)) >= 2 and (f1.startswith(f2) or f2.startswith(f1)):
+        if min(len(f1), len(f2)) >= 1 and (f1.startswith(f2) or f2.startswith(f1)):
             return True
         if min(len(f1), len(f2)) >= 3 and fuzz_ratio(f1, f2) >= 85:
             return True

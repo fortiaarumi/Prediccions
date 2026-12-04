@@ -158,7 +158,7 @@ def _are_rules_compatible(r1: Optional[str], r2: Optional[str], *, allow_boosted
         return True
     # Un avantatge de dos gols pot liquidar un guany abans del final i depèn de
     # l'elegibilitat. Només els canvis de quota sense pagament anticipat són compatibles.
-    promos_safe = {"winamax_supercuota", "jokerbet_boost", "bet365_no_2up"}
+    promos_safe = {"winamax_supercuota", "betway_super_cuota", "jokerbet_boost", "bet365_no_2up"}
     if allow_boosted_cross and (r1 in promos_safe or r1 is None) and (r2 in promos_safe or r2 is None):
         return True
     return False
@@ -343,10 +343,15 @@ def find_arbitrage_opportunities(
         )
         has_all = set(expected).issubset(b["quotes"].keys())
         is_single_boost = b["is_boosted"] and len(b["quotes"]) == 1
-        if not has_all and not is_single_boost:
+        is_milestone_over = (
+            b["market_type"] == N.MARKET_PLAYER_PROP
+            and N.SEL_OVER in b["quotes"]
+            and len(b["quotes"]) == 1
+        )
+        if not has_all and not is_single_boost and not is_milestone_over:
             continue
         b["expected"] = expected
-        b["is_single_boost"] = is_single_boost
+        b["is_single_boost"] = is_single_boost or is_milestone_over
         key = b["market_key"]
         if b["handicap_line"] is not None:
             key = f"{key.rsplit(':', 1)[0]}:{b['handicap_line'].lstrip('-')}"

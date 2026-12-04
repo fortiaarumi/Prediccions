@@ -247,7 +247,10 @@ def _classify_kambi_offer(
         if player and selection in (N.SEL_OVER, N.SEL_UNDER):
             return N.MARKET_PLAYER_PROP, f"{player}|{selection}", period, line_str, _NBA_PLAYER_PROPS[crit_en]
 
-    if re.search(r"\b(and|to win|quarter|minutes?|period|extra time|overtime only|both halves|each half|either half)\b|\d+:\d+|\d+\s*-\s*\d+", crit_l):
+    if re.search(
+        r"\b(and|to win|quarter|minutes?|period|extra time|overtime only|both halves|each half|either half|winning margin|exact|highest|most)\b|\d+:\d+|\d+\s*-\s*\d+",
+        crit_l,
+    ):
         return MARKET_OTHER, selection, None, line_str, f"kambi-{offer.get('id')}"
 
     m_mile = _PAF_MILESTONE_RE.match(crit_l) if (sport == "basketball" and selection == N.SEL_YES and line_dec is not None) else None
@@ -289,13 +292,22 @@ def _classify_kambi_offer(
         return N.MARKET_DOUBLE_CHANCE, selection, period, None, None
 
     if bo_type_id == 2:
-        if crit_l in ("full time", "half time") and sport in ("football", "soccer"):
+        if crit_l in ("full time", "half time", "2nd half", "second half") and sport in ("football", "soccer"):
             return N.MARKET_1X2, selection, period, None, None
         if crit_l == "draw no bet":
             return N.MARKET_MONEYLINE, selection, "ft", None, "dnb"
-        if crit_l in ("moneyline - including overtime", "match odds") or (
-            sport != "football" and re.fullmatch(
-                r"(?:match winner|winner|(?:1st|2nd|3rd|4th|5th) set(?: - winner)?|(?:1st|2nd|first|second) half(?: -? ?(?:winner|moneyline))?)", crit_l
+        outcomes = offer.get("outcomes") or []
+        is_two_way = (not outcomes) or (
+            len(outcomes) == 2 and all(o.get("type") != "OT_CROSS" for o in outcomes)
+        )
+        if is_two_way and selection in (N.SEL_HOME, N.SEL_AWAY) and (
+            crit_l in ("moneyline - including overtime", "match odds")
+            or (
+                sport != "football"
+                and re.fullmatch(
+                    r"(?:match winner|winner|(?:1st|2nd|3rd|4th|5th) set(?: - winner)?|(?:1st|2nd|first|second) half(?: -? ?(?:winner|moneyline))?)",
+                    crit_l,
+                )
             )
         ):
             variant = "incl_ot" if "including overtime" in crit_l else None
