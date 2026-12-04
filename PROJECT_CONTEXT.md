@@ -30,7 +30,7 @@ Els 17 registres històrics de l'exemple eren 4 `SUREBET` i 13 `NEAR_ARB`; la vi
 
 ## Desplegament i rollback
 
-Estat en aquesta actualització: Supabase aplicat; frontend en branca `codex/surebet-contract-20261204` basada en `origin/main` `80eab353c5e496fbf6bf3e4e8ecd0aa92be3d028`; publicar GitHub/Vercel queda pendent del commit, PR i comprovacions. No s'ha afirmat que la producció web contingui aquests canvis.
+Estat final verificat el 2026-12-04: Supabase aplicat; PR [#12](https://github.com/fortiaarumi/Prediccions/pull/12) integrada a `main` pel commit `33bbc3efd06e9a16ab5f022f343820c60217b725` (squash de `ca9a844`). El check de Vercel és `success`, el web de producció retorna HTTP 200 i `web/app.js` servit coincideix byte a byte amb el mateix fitxer de `main` (SHA-256 `8424a7b9ee9f258c4ccef004c159cc2f0d8ee1b32aa064c47d48d4eaf3a7d452`). La consulta remota de `v_active_surebets` va retornar 0 files en aquell moment; per tant, les positives s'han validat amb fixtures offline, no amb una surebet real activa.
 
 Per revertir el web, revertir el commit de codi i desplegar el revert. Per recuperar el contracte SQL, fer una nova migració compensatòria revisada; no esborrar files ni executar `db reset`. La migració quota més restrictiva es pot mantenir com a protecció encara que es faci rollback del frontend.
 
