@@ -350,6 +350,12 @@
             </select>
           </div>
           <div class="sb-filter-item">
+            <label for="arb-filter-market">Mercat</label>
+            <select id="arb-filter-market" class="surebet-select" onchange="renderArbitrage()">
+              <option value="all">Tots els mercats</option>
+            </select>
+          </div>
+          <div class="sb-filter-item">
             <label for="arb-filter-phase">Fase</label>
             <select id="arb-filter-phase" class="surebet-select" onchange="if(window.renderArbitrage) window.renderArbitrage();">
               <option value="all">Totes</option>
@@ -384,6 +390,7 @@
       </div>
 
       </details>
+      <p class="sb-alert-status" id="arb-contract-diagnostic" role="status" hidden></p>
       <!-- Contingut principal: Surebets -->
       <div class="arbitrage-grid-wrapper">
         <div class="arb-section-header">
@@ -1118,7 +1125,8 @@
     </form>
   </dialog>
   <script src="surebet-notifications.js?v=1"></script>
-  <script src="app.js?v=4.4"></script>
+  <script src="surebet-markets.js?v=1"></script>
+  <script src="app.js?v=4.5"></script>
   <script src="profile-ledger.js?v=3"></script>
   <script src="navigation.js?v=3"></script>
 
