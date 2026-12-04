@@ -1,5 +1,51 @@
 [
   {
+    "date": "2026-12-04",
+    "timestamp": "2026-12-04T11:08:50.359393",
+    "title": "Actualització Diària del Model · 04/12/2026",
+    "badge": "Diari (08:00 UTC)",
+    "badge_type": "primary",
+    "items": [
+      "⚽ S'han ingesta resultats oficials i mètriques de 1 partit(s) disputat(s):",
+      "   • [PREMIER J13] Tottenham 1 - 1 Fulham | xG: 0.49-0.84 | Targetes: 3 🟨 | Córners: 6 🚩 | Àrbitre: Tierney P.",
+      "📊 Actualització de Power Rànquings Elo:",
+      "   • Tottenham (-4.8 ➔ 1746.6) | Fulham (+4.8 ➔ 1645.7)",
+      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
+      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada."
+    ],
+    "matches": [
+      {
+        "match_id": "PREMIER_2026-2027_ht3BKPnp",
+        "competition_id": "PREMIER",
+        "jornada": 13,
+        "home_team": "Tottenham",
+        "away_team": "Fulham",
+        "home_team_id": "TOT",
+        "away_team_id": "FUL",
+        "home_goals": 1,
+        "away_goals": 1,
+        "score": "1 - 1",
+        "home_xg": 0.49,
+        "away_xg": 0.84,
+        "home_yellow_cards": 1,
+        "away_yellow_cards": 2,
+        "home_red_cards": 0,
+        "away_red_cards": 0,
+        "home_corners": 5,
+        "away_corners": 1,
+        "referee": "Tierney P.",
+        "elo_change_home": -4.8,
+        "elo_change_away": 4.8,
+        "new_elo_home": 1746.6,
+        "new_elo_away": 1645.7,
+        "date": "03.12.2026 20:00"
+      }
+    ],
+    "combos_evaluated": [],
+    "combos_generated": [],
+    "referee_updates": []
+  },
+  {
     "date": "2026-12-03",
     "timestamp": "2026-12-03T15:59:19.073225",
     "title": "Actualització Diària del Model · 03/12/2026",
@@ -3039,24 +3085,6 @@
     "date": "2026-11-05",
     "timestamp": "2026-11-05T14:50:01.223957",
     "title": "Actualització Diària del Model · 05/11/2026",
-    "badge": "Diari (08:00 UTC)",
-    "badge_type": "primary",
-    "items": [
-      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
-      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
-      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
-      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
-      "ℹ️ Sincronització de les darreres dades i mètriques del model."
-    ],
-    "matches": [],
-    "combos_evaluated": [],
-    "combos_generated": [],
-    "referee_updates": []
-  },
-  {
-    "date": "2026-11-04",
-    "timestamp": "2026-11-04T14:45:25.139972",
-    "title": "Actualització Diària del Model · 04/11/2026",
     "badge": "Diari (08:00 UTC)",
     "badge_type": "primary",
     "items": [
