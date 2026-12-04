@@ -28,6 +28,71 @@ def snapshot(page, ids, odd=1.63, reverse=False, expired=False):
     }""", dict(ids=ids, odd=odd, reverse=reverse, expired=expired))
 
 
+def check_contract_cycle(page):
+    page.add_script_tag(path=ROOT/"tests/fixtures/surebet-cycle.js")
+    if not page.locator(".opportunity-filters").evaluate("el => el.open"):
+        page.locator(".opportunity-filters > summary").click()
+    page.clock.pause_at(page.evaluate("new Date(Date.now()+1000).toISOString()"))
+    rows = page.evaluate("makeContractCycle()")
+    apply = lambda batch: page.evaluate("rows => applyOpportunityRows(rows, ++opportunityRequest)", batch)
+    fresh = page.locator("#surebets-container .arb-card")
+    near = page.locator("#near-arbs-container .arb-card")
+    for row in rows[:4]:
+        for leg in row["bookmakers"]:
+            del leg["verification_status"]
+    apply(rows)
+    assert fresh.count() == 0 and near.count() == 13
+    assert page.locator("#arb-contract-diagnostic").is_visible() and "4 positives pendents" in page.locator("#arb-contract-diagnostic").text_content()
+    rows = page.evaluate("makeContractCycle()")
+    for i, cap in enumerate([10, 20, 25, None]):
+        rows[i]["bookmakers"][0].update(is_boosted=True, boost_label="Supercuota QA", max_stake=cap)
+    apply(rows + [rows[0]])
+    assert fresh.count() == 4 and near.count() == 13
+    assert "4 actives" in page.locator("#surebet-job-opps").text_content()
+    assert "Robatoris + Taps" in fresh.filter(has_text="Donovan Clingan").text_content()
+    assert fresh.locator(".arb-promo:visible").count() == 4
+    page.select_option("#arb-filter-market","PLAYER_PROP")
+    assert fresh.count() == 1 and near.count() == 0
+    page.select_option("#arb-filter-market","all")
+    page.select_option("#arb-filter-sport","basketball")
+    assert fresh.count() == 2
+    page.select_option("#arb-filter-sport","all")
+    page.select_option("#arb-filter-bookmaker","paf")
+    assert fresh.count() == 2
+    page.select_option("#arb-filter-bookmaker","all")
+    page.fill("#arb-filter-min-roi","1.5")
+    page.locator("#arb-filter-min-roi").dispatch_event("change")
+    assert fresh.count() == 2
+    page.fill("#arb-filter-min-roi","0")
+    page.locator("#arb-filter-min-roi").dispatch_event("change")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+    assert page.evaluate("""() => {
+      const row = makeContractCycle()[1], now = Date.now(), m = mapSupabaseSurebetRow(row);
+      const current = (age,phase) => isPublishedSurebetCurrent({...m,phase,
+        legs:m.legs.map(l=>({...l,captured_at:new Date(now-age).toISOString()}))}, now);
+      const bad = field => !isPublishedSurebetCurrent({...m,legs:[{...m.legs[0],...field},m.legs[1]]},now);
+      return current(479999,'prematch') && !current(480000,'prematch') && current(14999,'live')
+        && !current(15000,'live') && !current(-6000,'prematch')
+        && bad({captured_at:null}) && bad({verification_status:'pending'}) && bad({verification_status:null});
+    }""")
+    assert page.evaluate("""() => {
+      const arb = mapSupabaseSurebetRow(makeContractCycle()[1]);
+      return [10,20,25].every(cap => {
+        arb.legs[0].max_stake=cap;
+        const r=simulateStakes(arb,100,'decimal');
+        return r && r.roundStakes[0]<=cap && r.bankroll<100;
+      }) && simulateStakes(arb,3,'integer').netProfit<0
+        && !simulateStakes({...arb,legs:arb.legs.map(l=>({...l,min_stake:10}))},3,'integer');
+    }""")
+    page.clock.fast_forward(57000)
+    assert fresh.count() == 4  # 60 s exactes
+    page.clock.fast_forward(1)
+    assert fresh.count() == 0 and page.locator("#surebet-job-opps").text_content().startswith("4 actives")
+    page.clock.fast_forward(414000)
+    assert page.locator(".arb-card:visible").count() == 0
+    apply([])
+
+
 def run(args):
     with ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=ROOT/"web")) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -150,6 +215,8 @@ def run(args):
                     snapshot(page,[1])
                     page.clock.fast_forward(46000)
                     assert page.locator(".arb-card:visible").count() == 0
+                if not args.baseline:
+                    check_contract_cycle(page)
                 assert not errors, (width,errors)
                 print(width, "OK",flush=True)
                 page.close()

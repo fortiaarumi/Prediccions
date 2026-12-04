@@ -2103,6 +2103,7 @@ function simulateStakes(arb, amount, mode) {
     units[pick]++;
   }
   const roundStakes = units.map(n => n / scale);
+  if (roundStakes.some((stake,i) => stake <= 0 || stake < Number(legs[i].min_stake || 0))) return null;
   const bankroll = units.reduce((a, b) => a + b) / scale;
   const scenarioTotalReturns = legs.map((_, i) =>
     Number((bankroll + calculateScenarioPnL(legs, roundStakes, i)).toFixed(2)));
@@ -2141,6 +2142,8 @@ function updateSim(area, editing) {
   setText(card.querySelector('[data-profit]'), eur(result?.netProfit));
   setText(card.querySelector('[data-roi]'), result ? result.profitPct.toLocaleString('ca-ES', {maximumFractionDigits:2}) + ' %' : '—');
   card.querySelector('.arb-summary-stats').dataset.gain = result?.isPositive || false;
+  setText(card.querySelector('[data-stake-limit]'), !result ? 'Import insuficient o incompatible amb els límits.'
+    : result.bankroll + 0.011 < amount ? 'Import ajustat als límits de les potes.' : '');
   card.querySelector('.btn-copy-arb').disabled = !result;
 }
 
@@ -3399,6 +3402,18 @@ function renderArbitrage() {
   // Filtres multi-casa, esport, fase i ROI mínim
   const fBookieEl = document.getElementById('arb-filter-bookmaker');
   const fSportEl = document.getElementById('arb-filter-sport');
+  const fMarket = document.getElementById('arb-filter-market');
+  if (fMarket) {
+    const types = [...new Set([...rawUniqueSurebets,...nearArbs].map(a => a.market_type || (a.market_key || '').split(':')[0]).filter(Boolean))].sort();
+    const previous = fMarket.value;
+    const markup = '<option value="all">Tots els mercats</option>' + types.map(type =>
+      '<option value="'+escapeHtml(type)+'">'+escapeHtml(SurebetMarkets.parse({market_key:type}).title)+'</option>').join('');
+    if (fMarket._markup !== markup) {
+      fMarket.innerHTML = markup;
+      fMarket.value = types.includes(previous) ? previous : 'all';
+      fMarket._markup = markup;
+    }
+  }
   const fPhaseEl = document.getElementById('arb-filter-phase');
   const fMinRoiEl = document.getElementById('arb-filter-min-roi');
   if (fSportEl) {
@@ -3427,6 +3442,7 @@ function renderArbitrage() {
       if (!legs.some(l => (l.bookmaker || '').toLowerCase() === fBookie)) return false;
     }
     if (fSport !== 'all' && canonicalSport(a.sport) !== fSport) return false;
+    if (fMarket && fMarket.value !== 'all' && (a.market_type || (a.market_key || '').split(':')[0]) !== fMarket.value) return false;
     if (fPhase !== 'all' && (a.phase || '').toLowerCase() !== fPhase) return false;
     if (!isNear && !isNaN(fMinRoi) && Number(a.profit_pct || 0) < fMinRoi) return false;
     return true;
@@ -3465,10 +3481,10 @@ function renderArbitrage() {
   if (heroBanner) {
     const maxP = verifiedFreshSurebets.length > 0
       ? Math.max(...verifiedFreshSurebets.map(s => s.profit_pct))
-      : (summary.max_profit_pct || 0);
+      : 0;
     const avgP = verifiedFreshSurebets.length > 0
       ? (verifiedFreshSurebets.reduce((acc, s) => acc + s.profit_pct, 0) / verifiedFreshSurebets.length)
-      : (summary.avg_profit_pct || 0);
+      : 0;
 
     heroBanner.innerHTML = `
       <div class="arb-hero-card">
@@ -3539,6 +3555,7 @@ function renderArbitrage() {
             <span class="arb-leg-odd">@${Number(leg.odd).toFixed(2)}</span>
           </div>
           <div class="arb-leg-selection">${escapeHtml(leg.selection)}</div>
+          <div class="arb-promo" ${leg.is_boosted ? '' : 'hidden'}>${escapeHtml(leg.boost_label || 'Quota promocional')}${leg.max_stake != null ? ' · màx. '+escapeHtml(Number(leg.max_stake).toLocaleString('ca-ES',{style:'currency',currency:'EUR'})) : ''}</div>
           <div class="arb-leg-metrics">
             <div class="arb-leg-mitem">
               <span class="arb-m-label">Aposta:</span>
@@ -3565,7 +3582,7 @@ function renderArbitrage() {
           <div>
             <div class="sim-meta">${eventMeta(arb)}</div>
             <h3 class="arb-matchup-title">${escapeHtml(arb.matchup)}</h3>
-            <div class="arb-market-name">${escapeHtml(marketLabel(arb.market_name))}</div>
+            <div class="arb-market-name">${escapeHtml(arb.market_type ? arb.market_name : marketLabel(arb.market_name))}</div>
           </div>
           <div class="arb-badge-container">
             <div class="arb-roi-highlight"><span>ROI teòric</span><strong>${theoreticalRoi > 0 ? '+' : ''}${theoreticalRoi.toLocaleString('ca-ES',{maximumFractionDigits:2})} %</strong></div>
@@ -3578,6 +3595,7 @@ function renderArbitrage() {
           ${legsHtml}
         </div>
 
+        <div class="sim-meta">${arb.return_possible ? 'Una devolució pot deixar el benefici a zero. ' : ''}${legs.some(l => l.is_boosted) ? 'Comprova les condicions de la promoció.' : ''}</div>
         <details class="card-calculator"><summary>Calculadora i imports</summary><div class="sim-controls">${simControls()}</div></details>
         <div class="arb-card-footer">
           <div class="arb-summary-stats">
@@ -3586,7 +3604,7 @@ function renderArbitrage() {
             <div class="arb-summary-item"><span class="arb-sum-lbl">Benefici mínim simulat</span><strong data-profit></strong></div>
             <div class="arb-summary-item"><span class="arb-sum-lbl">ROI efectiu</span><strong data-roi></strong></div>
           </div>
-          <div class="arb-card-actions">
+          <div data-stake-limit class="sim-meta"></div><div class="arb-card-actions">
             ${tierType !== 'near' ? `<button class="btn-track-bet-card" onclick="ProfileLedger.openSurebet('${arbKey}')">+ Afegir al perfil</button>` : ''}
             <button class="btn-copy-arb" onclick="copyArbitrageInstructions('${arbKey}')" title="Copia els imports i els resultats simulats">
               Copiar simulació
@@ -3645,7 +3663,16 @@ function renderArbitrage() {
   cards.forEach(card => card.remove());
   if (focused?.isConnected && interacting && document.activeElement !== focused) focused.focus({preventScroll:true});
   if (scroll && interacting.isConnected) window.scrollTo({left: scroll.x, top: scroll.y, behavior:'instant'});
-  const expiries = Object.values(window.arbitrageRegistry).flatMap(arb => {
+  const diagnostic = document.getElementById('arb-contract-diagnostic');
+  const pending = rawUniqueSurebets.filter(a => Number(a.profit_pct) > 0 && Date.parse(a.expires_at) > nowMs
+    && (a.legs.length < 2 || a.legs.some(l => l.verification_status !== 'confirmed'))).length;
+  const conflicts = [...rawUniqueSurebets,...(arbData.near_arbs || [])].filter(a => a.market_invalid && Date.parse(a.expires_at) > nowMs).length;
+  if (diagnostic) {
+    diagnostic.textContent = [pending && (pending+' positives pendents de confirmació individual'),
+      conflicts && (conflicts+' mercats amb dades incompatibles')].filter(Boolean).join(' · ');
+    diagnostic.hidden = !diagnostic.textContent;
+  }
+  const expiries = [...rawUniqueSurebets,...(arbData.near_arbs || [])].flatMap(arb => {
     const oldest = Math.min(...arb.legs.map(l => Date.parse(l.captured_at || l.timestamp || l.polled_at)));
     const windows = [60001, 300001, 1800001];
     if (arb.source_pipeline === 'WINDOWS_AGENT') windows.push(arb.phase === 'live' ? 15000 : 480000);
@@ -3660,16 +3687,16 @@ function renderArbitrage() {
 window.renderArbitrage = renderArbitrage;
 
 function isPublishedSurebetCurrent(arb, nowMs) {
-  if (arb.is_synthetic || arb.is_stale) return false;
+  if (arb.market_invalid || arb.is_synthetic || arb.is_stale) return false;
   if (arb.verification_status && arb.verification_status !== 'confirmed') return false;
+  const legs = Array.isArray(arb.legs) ? arb.legs : [];
+  if (Number(arb.profit_pct) > 0 && (legs.length < 2 || !legs.every(leg => leg.verification_status === 'confirmed'))) return false;
   const expiry = Date.parse(arb.expires_at || '');
   if (arb.expires_at && !(expiry > nowMs)) return false;
   if (arb.source_pipeline !== 'WINDOWS_AGENT') return true;
-  const legs = arb.legs || [];
   if (legs.length < 2 || !Number.isFinite(expiry)) return false;
-  if (arb.profit_pct > 0 && !legs.every(leg => leg.verification_status === 'confirmed')) return false;
-  const captures = legs.map(leg => Date.parse(leg.captured_at || ''));
-  if (!captures.every(Number.isFinite)) return false;
+  const captures = legs.map(leg => /(?:Z|[+-]\d\d:\d\d)$/i.test(leg.captured_at || '') ? Date.parse(leg.captured_at) : NaN);
+  if (!captures.every(t => Number.isFinite(t) && t <= nowMs + 5000)) return false;
   const live = (arb.phase || '').toLowerCase() === 'live';
   return nowMs - Math.min(...captures) < (live ? 15000 : 480000)
     && Math.max(...captures) - Math.min(...captures) <= (live ? 8000 : 300000);
@@ -3677,11 +3704,15 @@ function isPublishedSurebetCurrent(arb, nowMs) {
 
 function mapSupabaseSurebetRow(row) {
   const legs = Array.isArray(row.bookmakers) ? row.bookmakers : [];
+  const market = SurebetMarkets.parse(row);
   return {
     id: row.opportunity_key || row.id,
     matchup: row.matchup || 'Esdeveniment',
     market_key: row.market_key,
-    market_name: marketLabel((row.market_key || '').split(':')[0]),
+    market_name: market.title,
+    market_type: market.type,
+    market_invalid: market.invalid,
+    return_possible: market.returnPossible,
     sport: row.sport || null,
     competition: row.competition || '',
     phase: row.phase || null,
@@ -3696,12 +3727,14 @@ function mapSupabaseSurebetRow(row) {
     settlement_rules: Array.isArray(row.settlement_rules) ? row.settlement_rules : [],
     legs: legs.map(l => ({
       bookmaker: l.bookmaker,
-      selection: describeSelection(l, row),
+      selection: SurebetMarkets.selection(l, market),
       selection_code: l.selection,
+      source_updated_at: l.source_updated_at ?? null,
       selection_line: l.selection_line ?? null,
       odd: Number(l.odd),
       url: l.url || '',
       max_stake: l.max_stake ?? null,
+      min_stake: l.min_stake ?? null,
       commission_rate: Number(l.commission_rate || 0),
       commission_model: l.commission_model,
       settlement_key: l.settlement_key,
@@ -3721,8 +3754,25 @@ let lastAppliedOpportunityRequest = 0;
 function applyOpportunityRows(rows, request) {
   if (request < lastAppliedOpportunityRequest || !Array.isArray(rows)) return;
   lastAppliedOpportunityRequest = request;
-  const mapped = rows.filter(row => !row.is_synthetic && !(Array.isArray(row.bookmakers) && row.bookmakers.some(leg => leg?.is_synthetic)))
-    .map(mapSupabaseSurebetRow);
+  // Dues publicacions poden descriure la mateixa oportunitat. Seleccionem una fila sencera.
+  const snapshot = new Map();
+  const now = Date.now();
+  for (const row of rows) {
+    if (!row || row.is_synthetic || !Array.isArray(row.bookmakers) || row.bookmakers.length < 2
+      || row.bookmakers.some(l => !l || typeof l !== 'object' || l.is_synthetic || !(Number(l.odd) > 1))
+      || row.net_roi_pct == null || !Number.isFinite(Number(row.net_roi_pct))) continue;
+    const positive = Number(row.net_roi_pct) > 0;
+    if (row.opportunity_type && row.opportunity_type !== (positive ? 'SUREBET' : 'NEAR_ARB')) continue;
+    const arb = mapSupabaseSurebetRow(row);
+    const key = simKey(arb);
+    const capture = Math.min(...arb.legs.map(l => Date.parse(l.captured_at) || 0));
+    const valid = isPublishedSurebetCurrent(arb, now);
+    const previous = snapshot.get(key);
+    if (!previous || (valid && !previous.valid) || (valid === previous.valid && capture > previous.capture)) {
+      snapshot.set(key, {arb,valid,capture});
+    }
+  }
+  const mapped = [...snapshot.values()].map(item => item.arb);
   // A full active-view snapshot supersedes every freshness bucket in the static export.
   Object.assign(appData.arbitrage, {
     surebets: mapped.filter(row => row.profit_pct > 0),
