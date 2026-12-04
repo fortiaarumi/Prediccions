@@ -34,54 +34,54 @@
     "last_predicted_date": "2026-11-30",
     "last_scraped_jornada": 13
   },
-  "updated_at": "2026-12-04T11:08:51.228393",
+  "updated_at": "2026-12-04T21:36:20.965657",
   "pipeline_status": {
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)",
     "status": "PARTIAL",
-    "last_run_timestamp": "2026-12-04T11:08:51.228309+00:00",
+    "last_run_timestamp": "2026-12-04T21:36:20.965586+00:00",
     "last_success_timestamp": "2026-10-25T12:05:07.729707+00:00",
-    "duration_seconds": 119.75,
+    "duration_seconds": 274.89,
     "last_attempt_status": "PARTIAL",
-    "last_attempt_timestamp": "2026-12-04T11:06:51.481661+00:00",
-    "last_error": "Àrbitres: 5 lligues encara esperen designacions oficials. Combinades diàries: 0/6; SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 5 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 5 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 5 partits afectats. Codi de font: missing_matches_key.",
+    "last_attempt_timestamp": "2026-12-04T21:31:46.077632+00:00",
+    "last_error": "Combinades diàries: 0/6; SAFE: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; SEMI: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; RISKY: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.",
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T11:08:10.374244+00:00",
+        "last_success": "2026-12-04T21:35:04.422054+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 1 partits nous ingerits."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T11:08:10.374244+00:00",
+        "last_success": "2026-12-04T21:35:04.422054+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 1 partits nous ingerits."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
-        "status": "PARTIAL",
-        "last_success": "2026-12-03T15:58:50.018355+00:00",
-        "details": "Designacions comprovades per a 7 lligues; 5 pendents de publicació oficial."
+        "status": "COMPLETED",
+        "last_success": "2026-12-04T21:35:04.448561+00:00",
+        "details": "Designacions CTA/PGMOL comprovades per a 7 lligues."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T11:08:20.056332+00:00",
+        "last_success": "2026-12-04T21:35:04.448579+00:00",
         "details": "Prediccions processades per a 0 lligues amb les quotes disponibles."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
         "status": "PARTIAL",
         "last_success": "2026-10-25T12:04:50+00:00",
-        "details": "Suite del dia: 0/6 combinades; quotes únicament de Winamax. SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 5 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 5 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 5 partits afectats. Codi de font: missing_matches_key."
+        "details": "Suite del dia: 0/6 combinades; quotes únicament de Winamax. SAFE: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; SEMI: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; RISKY: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T11:08:51.228281+00:00",
+        "last_success": "2026-12-04T21:36:20.965562+00:00",
         "details": "data.json s'ha exportat i preserva els historials existents."
       }
     }
