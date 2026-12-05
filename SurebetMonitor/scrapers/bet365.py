@@ -83,10 +83,18 @@ class MoviOddsQuotaGuard:
         local_monthly_cap: Optional[int] = None,
     ):
         self.quota_path = quota_path
-        self.hard_limit = min(int(hard_limit), _HARD_MONTHLY_LIMIT)
-        self.preventive_global_stop = min(int(preventive_global_stop), self.hard_limit)
+        # These constants are the policy ceiling. Callers may lower a guard, but
+        # configuration or environment overrides must never raise it.
+        self.hard_limit = min(max(1, int(hard_limit)), _HARD_MONTHLY_LIMIT)
+        self.preventive_global_stop = min(
+            max(1, int(preventive_global_stop)), _PREVENTIVE_GLOBAL_STOP, self.hard_limit
+        )
         self.shared_used_offset = max(0, int(shared_used_offset))
-        self.local_monthly_cap = local_monthly_cap
+        self.local_monthly_cap = (
+            min(max(0, int(local_monthly_cap)), self.hard_limit)
+            if local_monthly_cap is not None
+            else None
+        )
 
     def _load_unlocked(self, now_utc: datetime) -> Dict[str, Any]:
         month = now_utc.strftime("%Y-%m")

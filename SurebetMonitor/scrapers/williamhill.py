@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -24,7 +25,7 @@ from core.config import AppConfig, ScraperConfig, worktree_path
 from core.errors import BlockedError, NetworkError, ParseError, RateLimitedError
 from core.http_client import _retry_after
 from core.schemas import OddsRecord, OddsStatus, Phase, utcnow
-from scrapers.base import BaseScraper
+from scrapers.base import BaseScraper, EventOddsSnapshot
 
 try:
     from curl_cffi import requests as creq  # type: ignore
@@ -42,26 +43,46 @@ _HEADERS = {
     "Referer": "https://sports.williamhill.es/betting/es-es/f%C3%BAtbol",
 }
 
-_SPORTS: Dict[str, Tuple[str, str, List[str]]] = {
+_SPORTS: Dict[str, Tuple[str, str, List[Tuple[str, int]]]] = {
     "soccer": (
         "OB_SP9",
         "f%C3%BAtbol",
         [
-            "Ganador del Partido - Cuotas mejoradas",
-            "Total de goles Más/Menos 1.5 goles",
-            "Total de goles Más/Menos 2.5 goles",
-            "Total de goles Más/Menos 3.5 goles",
-            "Ambos equipos marcarán",
-            "Doble oportunidad",
-            "Total de goles Más/Menos 0.5 goles",
+            ("Ganador del Partido - Cuotas mejoradas", 15),
+            ("Total de goles Más/Menos 2.5 goles", 8),
+            ("Ambos equipos marcarán", 8),
+            ("Doble oportunidad", 8),
+            ("Total de goles Más/Menos 1.5 goles", 5),
+            ("Total de goles Más/Menos 3.5 goles", 5),
+            ("Total de goles Más/Menos 0.5 goles", 3),
         ],
     ),
-    "basketball": ("OB_SP27", "baloncesto", ["Ganador del partido", "Hándicap", "Total de puntos"]),
-    "tennis": ("OB_SP24", "tenis", ["Ganador del partido", "Total de juegos del partido", "Hándicap por juegos"]),
-    "ice_hockey": ("OB_SP12", "hockey-hielo", ["Ganador del partido"]),
-    "handball": ("OB_SP10", "balonmano", ["Ganador del partido"]),
-    "volleyball": ("OB_SP25", "voleibol", ["Ganador del partido"]),
+    "basketball": (
+        "OB_SP27",
+        "baloncesto",
+        [
+            ("Ganador del partido", 12),
+            ("Hándicap", 4),
+            ("Total de puntos", 4),
+        ],
+    ),
+    "tennis": (
+        "OB_SP24",
+        "tenis",
+        [
+            ("Ganador del partido", 6),
+            ("Total de juegos del partido", 4),
+            ("Hándicap por juegos", 4),
+        ],
+    ),
+    "ice_hockey": ("OB_SP12", "hockey-hielo", [("Ganador del partido", 4)]),
+    "handball": ("OB_SP10", "balonmano", [("Ganador del partido", 4)]),
+    "volleyball": ("OB_SP25", "voleibol", [("Ganador del partido", 4)]),
 }
+
+_WH_ESPORTS_TAG_RE = re.compile(
+    r"\((?!(?i:women|fem\.?|femenin[oa]|ladies|reserves?|reservas?|res\.?|u\d+|chile|peru|ecuador|colombia|bolivia|paraguay|uruguay|brasil|brazil|mexico|cuba)\b)[A-Z][a-z0-9_]{3,}\)",
+)
 
 _TEAM_SEPARATORS = (" \u208b ", "\u208b", " - ", " – ", " — ", " vs ", " v ")
 _FRAC_OVERRIDES: Dict[Tuple[int, int], float] = {(8, 13): 1.61, (11, 8): 2.37, (13, 8): 2.62}
@@ -115,9 +136,21 @@ class WilliamHillScraper(BaseScraper):
         super().__init__(app_config, scraper_config)
         self._last_bytes_transferred = 0
         self._cooldown_store = PersistentCooldownStore(worktree_path("data/breaker_state.json"))
+        self._locator_lock = threading.Lock()
+        self._market_locator: Dict[Tuple[str, str], Tuple[str, str, str, str, Optional[str], int, Optional[str]]] = {}
+        self._event_locators: Dict[str, List[Tuple[str, str, str, str, Optional[str], int, Optional[str]]]] = {}
+        self._verify_cache: Dict[Tuple[str, str, Optional[str], Optional[str], int], Tuple[float, Set[str], EventOddsSnapshot]] = {}
 
-    def _get_json(self, sess, url: str, params: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
-        r = sess.get(url, params=params, timeout=self.config.http.timeout_seconds)
+    def _get_json(
+        self,
+        sess,
+        url: str,
+        params: Dict[str, Any],
+        *,
+        timeout: Optional[float] = None,
+        allow_not_found: bool = False,
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        r = sess.get(url, params=params, timeout=timeout or self.config.http.timeout_seconds)
         content = r.content or b""
         self._last_bytes_transferred += len(content)
         if r.status_code in (401, 403, 405, 451):
@@ -133,6 +166,8 @@ class WilliamHillScraper(BaseScraper):
             exc = RateLimitedError("William Hill HTTP 429")
             exc.retry_after = ra
             raise exc
+        if allow_not_found and r.status_code in (404, 410):
+            return None, ""
         if r.status_code != 200:
             raise NetworkError(f"William Hill HTTP {r.status_code} a {url}")
         try:
@@ -151,7 +186,7 @@ class WilliamHillScraper(BaseScraper):
         stype = str(s.get("selectionType") or "").lower()
 
         if sport == "soccer":
-            if token == "|Ganador del partido|":
+            if token in ("|Ganador del partido|", "|Full Time Result|", "|Match Result|"):
                 sel = N.SEL_HOME if fb == "H" else (N.SEL_DRAW if fb == "D" else (N.SEL_AWAY if fb == "A" else N.canonical_selection(sel_name, N.MARKET_1X2)))
                 return N.MARKET_1X2, sel, "ft", None, None
             if token == "|Double Chance|":
@@ -176,7 +211,7 @@ class WilliamHillScraper(BaseScraper):
                         return N.MARKET_DOUBLE_CHANCE, "HOME_OR_AWAY", "ft", None, None
             if token.startswith("|Total Match Goals Over/Under "):
                 lm = _TOTAL_LINE_RE.search(token)
-                line_s = lm.group(1) if lm else None
+                line_s = N.canonical_line(lm.group(1)) if lm else None
                 sel = N.SEL_OVER if (stype == "over" or "más" in sel_name.lower() or "over" in sel_name.lower()) else (
                     N.SEL_UNDER if (stype == "under" or "menos" in sel_name.lower() or "under" in sel_name.lower()) else sel_name
                 )
@@ -186,7 +221,7 @@ class WilliamHillScraper(BaseScraper):
                 return N.MARKET_BTTS, sel, "ft", None, None
 
         if sport == "basketball":
-            if token == "|Money Line|":
+            if token in ("|Money Line|", "|Ganador del partido|"):
                 sel = N.SEL_HOME if (fb == "H" or stype == "home") else (N.SEL_AWAY if (fb == "A" or stype == "away") else sel_name)
                 return N.MARKET_MONEYLINE, sel, "ft", None, "incl_ot"
             if token in ("|Spread|", "|Spread Static|", "|Spread Static Lines|") or label == "handicap":
@@ -197,12 +232,12 @@ class WilliamHillScraper(BaseScraper):
                 return N.MARKET_OVER_UNDER, sel, "ft", N.canonical_line(m.get("line")) or N.canonical_line(N.extract_line(sel_name)), "points"
 
         if sport == "tennis":
-            if token in ("|Match Betting|", "|Match Betting Live|"):
+            if token in ("|Match Betting|", "|Match Betting Live|", "|Ganador del partido|"):
                 sel = N.SEL_HOME if (fb == "H" or stype == "home") else (N.SEL_AWAY if (fb == "A" or stype == "away") else sel_name)
                 return N.MARKET_MONEYLINE, sel, "ft", None, None
             if token == "|Static Total Match Games|":
                 sel = N.SEL_OVER if stype == "over" else (N.SEL_UNDER if stype == "under" else sel_name)
-                return N.MARKET_OVER_UNDER, sel, "ft", str(m.get("line")) if m.get("line") is not None else None, "games"
+                return N.MARKET_OVER_UNDER, sel, "ft", N.canonical_line(m.get("line")), "games"
             if token == "|Static Game Handicap Betting|":
                 sel = N.SEL_HOME if stype == "home" else (N.SEL_AWAY if stype == "away" else sel_name)
                 return N.MARKET_HANDICAP, sel, "ft", N.home_handicap_line(sel, s.get("name"), label=True), "games"
@@ -219,9 +254,15 @@ class WilliamHillScraper(BaseScraper):
         sport_slug: str,
         comp_names: Dict[str, str],
         raw_ref: Optional[str] = None,
+        captured_at: Optional[datetime] = None,
+        sport_id: Optional[str] = None,
+        market_type_label: Optional[str] = None,
+        page: int = 0,
     ) -> List[OddsRecord]:
-        captured_at = utcnow()
+        obs_time = captured_at or utcnow()
         records: List[OddsRecord] = []
+        loc_updates_mkt: List[Tuple[Tuple[str, str], Tuple[str, str, str, str, Optional[str], int, Optional[str]]]] = []
+        loc_updates_ev: List[Tuple[str, Tuple[str, str, str, str, Optional[str], int, Optional[str]]]] = []
         for ev in payload.get("events") or []:
             if not isinstance(ev, dict):
                 continue
@@ -234,6 +275,13 @@ class WilliamHillScraper(BaseScraper):
             start_dt = _parse_iso_utc(ev.get("startDateTime"))
             comp_id = str(ev.get("competitionId") or "")
             comp = comp_names.get(comp_id) or ev.get("competitionName")
+            if not comp and any(_WH_ESPORTS_TAG_RE.search(t) for t in teams):
+                comp = "Esports Virtual"
+            loc = (
+                (sport, sport_id, sport_slug, market_type_label, comp_id or None, int(page), str(comp) if comp else None)
+                if (sport_id and market_type_label)
+                else None
+            )
             pathname = str(ev.get("pathname") or "").strip("/")
             url = (
                 f"https://sports.williamhill.es/betting/es-es/{sport_slug}/{ev_id}/{pathname}"
@@ -243,6 +291,9 @@ class WilliamHillScraper(BaseScraper):
 
             for m in ev.get("markets") or []:
                 mkt_id = str(m.get("id") or "")
+                if loc is not None and mkt_id:
+                    loc_updates_mkt.append(((ev_id, mkt_id), loc))
+                    loc_updates_ev.append((ev_id, loc))
                 m_active = m.get("active") is True and m.get("displayed", True) and not m.get("settled") and m.get("status") == "A"
                 for s in m.get("selections") or []:
                     s_active = s.get("active") is True and s.get("displayed", True) and not s.get("settled") and s.get("status") == "A"
@@ -271,14 +322,147 @@ class WilliamHillScraper(BaseScraper):
                         market_period=mperiod,
                         market_line=mline,
                         market_variant=mvariant,
-                        captured_at=captured_at,
+                        captured_at=obs_time,
                         event_url=url,
                         raw_ref=raw_ref,
                         scraper_version=self.version,
                     )
                     if not rec.validation_problems():
                         records.append(rec)
+        if loc_updates_mkt:
+            with self._locator_lock:
+                for k, loc_val in loc_updates_mkt:
+                    self._market_locator[k] = loc_val
+                for ev_k, loc_val in loc_updates_ev:
+                    locs = self._event_locators.setdefault(ev_k, [])
+                    if loc_val not in locs:
+                        locs.append(loc_val)
         return records
+
+    def fetch_event(
+        self,
+        event_id: str,
+        *,
+        market_id: Optional[str] = None,
+        sport: Optional[str] = None,
+        phase: Phase = Phase.PREMATCH,
+    ) -> Optional[List[OddsRecord]]:
+        """Reverifica en directe un esdeveniment/mercat usant el localitzador cacheadat."""
+        if self._cooldown_store.get_remaining(self.key) > 0 or creq is None:
+            return None
+
+        ev_key = str(event_id)
+        with self._locator_lock:
+            loc = self._market_locator.get((ev_key, str(market_id))) if market_id is not None else None
+            locators = [loc] if loc is not None else list(self._event_locators.get(ev_key) or [])
+        if sport:
+            locators = [entry for entry in locators if entry[0] == sport]
+        if not locators:
+            return None
+
+        skip_other = bool(self.scraper_config.options.get("skip_other", False))
+
+        def _query_slice(
+            sess,
+            loc_sport: str,
+            sp_id: str,
+            sp_slug: str,
+            mt_label: str,
+            comp_filter: Optional[str],
+            page_idx: int,
+            comp_map: Dict[str, str],
+        ) -> Tuple[Set[str], bool, EventOddsSnapshot]:
+            state_val = "PM" if phase == Phase.PREMATCH else None
+            cache_key = (sp_id, mt_label, comp_filter, state_val, page_idx)
+            now_mono = time.monotonic()
+            cached = self._verify_cache.get(cache_key)
+            if cached is not None and (now_mono - cached[0]) <= 5.0:
+                return cached[1], cached[2], cached[3]
+            params: Dict[str, Any] = {
+                "outright": "false",
+                "marketType": mt_label,
+                "source": _SOURCE,
+                "page": page_idx,
+            }
+            if comp_filter:
+                params["competitions"] = comp_filter
+            if state_val:
+                params["state"] = state_val
+            data, _ = self._get_json(sess, f"{_BASE}/{sp_id}", params, timeout=10.0, allow_not_found=True)
+            obs_time = utcnow()
+            if data is None:
+                snap = EventOddsSnapshot([], obs_time)
+                self._verify_cache[cache_key] = (now_mono, set(), False, snap)
+                return set(), False, snap
+            raw_evs = data.get("events") or []
+            raw_ids = {str(e.get("id") or "") for e in raw_evs if isinstance(e, dict)}
+            parsed = self.parse_events(
+                data,
+                sport=loc_sport,
+                sport_slug=sp_slug,
+                comp_names=comp_map,
+                raw_ref=None,
+                captured_at=obs_time,
+            )
+            snap = EventOddsSnapshot(parsed, obs_time)
+            has_more = bool(data.get("hasMore"))
+            self._verify_cache[cache_key] = (now_mono, raw_ids, has_more, snap)
+            return raw_ids, has_more, snap
+
+        def _check() -> List[OddsRecord]:
+            sess = creq.Session(impersonate="chrome124")
+            sess.headers.update(_HEADERS)
+            matched: List[OddsRecord] = []
+            seen_keys: Set[Tuple[str, str, str]] = set()
+            snap_times: List[datetime] = []
+            seen_queries: Set[Tuple[str, str, Optional[str], int]] = set()
+
+            try:
+                for loc_sport, sp_id, sp_slug, mt_label, comp_id, page_idx, comp_name in locators:
+                    comp_map = {comp_id: comp_name} if (comp_id and comp_name) else {}
+                    snaps: List[EventOddsSnapshot] = []
+                    if comp_id:
+                        q_key = (sp_id, mt_label, comp_id, 0)
+                        if q_key not in seen_queries:
+                            seen_queries.add(q_key)
+                            raw_ids, has_more, snap = _query_slice(sess, loc_sport, sp_id, sp_slug, mt_label, comp_id, 0, comp_map)
+                            snaps.append(snap)
+                            if ev_key not in raw_ids and (not raw_ids or has_more):
+                                fb_key = (sp_id, mt_label, None, page_idx)
+                                if fb_key not in seen_queries:
+                                    seen_queries.add(fb_key)
+                                    _, _, fb_snap = _query_slice(sess, loc_sport, sp_id, sp_slug, mt_label, None, page_idx, comp_map)
+                                    snaps.append(fb_snap)
+                    else:
+                        fb_key = (sp_id, mt_label, None, page_idx)
+                        if fb_key not in seen_queries:
+                            seen_queries.add(fb_key)
+                            _, _, fb_snap = _query_slice(sess, loc_sport, sp_id, sp_slug, mt_label, None, page_idx, comp_map)
+                            snaps.append(fb_snap)
+
+                    for snap in snaps:
+                        snap_times.append(snap.captured_at)
+                        for rec in snap:
+                            if rec.event_id != ev_key:
+                                continue
+                            if market_id is not None and rec.market_id != str(market_id):
+                                continue
+                            if rec.phase != phase:
+                                continue
+                            if skip_other and rec.market_type == N.MARKET_OTHER:
+                                continue
+                            dk = (rec.event_id, rec.market_id, rec.selection_id)
+                            if dk not in seen_keys:
+                                seen_keys.add(dk)
+                                matched.append(rec)
+
+                snapshot_dt = min(snap_times) if snap_times else utcnow()
+                return EventOddsSnapshot(matched, snapshot_dt)
+            finally:
+                if callable(getattr(sess, "close", None)):
+                    sess.close()
+
+        return self._run_event_check(_check)
 
     def fetch(self) -> List[OddsRecord]:
         self._last_bytes_transferred = 0
@@ -290,9 +474,10 @@ class WilliamHillScraper(BaseScraper):
 
         opts = self.scraper_config.options
         delay = float(opts.get("request_delay_seconds", 0.35))
-        comp_batch = max(1, int(opts.get("competition_batch_size", 10)))
+        market_pages_cfg = opts.get("market_pages") or {}
         include_live = bool(opts.get("include_live", True))
-        max_pages = max(1, int(opts.get("max_pages", 5)))
+        skip_other = bool(opts.get("skip_other", False))
+        max_pages = max(1, int(opts.get("max_pages", 15)))
         selected_sports = opts.get("sports") or list(_SPORTS.keys())
 
         sess = creq.Session(impersonate="chrome124")
@@ -303,42 +488,50 @@ class WilliamHillScraper(BaseScraper):
         for sport in selected_sports:
             if sport not in _SPORTS:
                 continue
-            sport_id, sport_slug, market_labels = _SPORTS[sport]
+            sport_id, sport_slug, market_entries = _SPORTS[sport]
             cfg_data, _ = self._get_json(sess, f"{_BASE}/{sport_id}/configuration", {"source": _SOURCE})
             comp_names: Dict[str, str] = {}
-            for grp in cfg_data.get("competitionFilters") or []:
+            for grp in (cfg_data or {}).get("competitionFilters") or []:
                 for c in grp.get("competitions") or []:
                     cid = str(c.get("competition_id") or "")
                     if cid and c.get("hasMatches"):
                         comp_names[cid] = str(c.get("name") or "").strip()
-            comp_ids = list(comp_names.keys())
-            if not comp_ids:
-                continue
 
-            for i in range(0, len(comp_ids), comp_batch):
-                batch_csv = ",".join(comp_ids[i : i + comp_batch])
-                for mt_label in market_labels:
-                    page = 0
-                    while page < max_pages:
-                        time.sleep(delay)
-                        params: Dict[str, Any] = {
-                            "competitions": batch_csv,
-                            "outright": "false",
-                            "marketType": mt_label,
-                            "source": _SOURCE,
-                            "page": page,
-                        }
-                        if not include_live:
-                            params["state"] = "PM"
-                        data, raw_ref = self._get_json(sess, f"{_BASE}/{sport_id}", params)
-                        for rec in self.parse_events(
-                            data, sport=sport, sport_slug=sport_slug, comp_names=comp_names, raw_ref=raw_ref
-                        ):
-                            dk = (str(rec.event_id), str(rec.market_id), str(rec.selection_id))
-                            if dk not in seen_keys and (include_live or rec.phase != Phase.LIVE):
-                                seen_keys.add(dk)
-                                records.append(rec)
-                        if not data.get("hasMore"):
-                            break
-                        page += 1
+            # Consulta paginada global per esport (evita ?competitions=id1,id2 que sovint torna buit o dispara 403 WAF)
+            for mt_label, default_pages in market_entries:
+                mt_cap = max(1, min(max_pages, int(market_pages_cfg.get(mt_label, default_pages))))
+                page = 0
+                while page < mt_cap:
+                    time.sleep(delay)
+                    params: Dict[str, Any] = {
+                        "outright": "false",
+                        "marketType": mt_label,
+                        "source": _SOURCE,
+                        "page": page,
+                    }
+                    if not include_live:
+                        params["state"] = "PM"
+                    data, raw_ref = self._get_json(sess, f"{_BASE}/{sport_id}", params)
+                    events = (data or {}).get("events") or []
+                    if not events:
+                        break
+                    for rec in self.parse_events(
+                        data or {},
+                        sport=sport,
+                        sport_slug=sport_slug,
+                        comp_names=comp_names,
+                        raw_ref=raw_ref,
+                        sport_id=sport_id,
+                        market_type_label=mt_label,
+                        page=page,
+                    ):
+                        if skip_other and rec.market_type == N.MARKET_OTHER:
+                            continue
+                        dk = (str(rec.event_id), str(rec.market_id), str(rec.selection_id))
+                        if dk not in seen_keys and (include_live or rec.phase != Phase.LIVE):
+                            seen_keys.add(dk)
+                            records.append(rec)
+                    if not (data or {}).get("hasMore"):
+                        break
+                    page += 1
         return records
