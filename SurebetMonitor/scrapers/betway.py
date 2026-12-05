@@ -270,6 +270,24 @@ class BetwayScraper(BaseScraper):
                     variant = "incl_ot"
             return N.MARKET_MONEYLINE, sel, "ft", None, variant, None
 
+        if cname == "draw-no-bet" and sport == "soccer":
+            if coupon_low in ("local", "1", "home"):
+                sel = N.SEL_HOME
+            elif coupon_low in ("visitante", "2", "away"):
+                sel = N.SEL_AWAY
+            else:
+                return None
+            return N.MARKET_MONEYLINE, sel, "ft", None, "dnb", None
+
+        if cname == "both-teams-to-score" and sport == "soccer":
+            if coupon_low in ("sí", "si", "yes"):
+                sel = N.SEL_YES
+            elif coupon_low == "no":
+                sel = N.SEL_NO
+            else:
+                return None
+            return N.MARKET_BTTS, sel, "ft", None, None, None
+
         if cname in ("-point-spread---0", "-basketball-handicap---0", "handicap"):
             if coupon_low in ("local", "1", "home"):
                 sel = N.SEL_HOME

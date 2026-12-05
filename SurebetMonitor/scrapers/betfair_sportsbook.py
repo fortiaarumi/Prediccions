@@ -254,6 +254,22 @@ class BetfairSportsbookScraper(BaseScraper):
                     (rn, N.MARKET_BTTS, N.SEL_NO, "ft", None, None),
                 ]
 
+        if (
+            m_type.endswith("_CARDS")
+            and (m_type.startswith("OVER/UNDER_") or m_type.startswith("OVER_UNDER_"))
+            and len(runners) == 2
+        ):
+            prefix = "OVER/UNDER_" if m_type.startswith("OVER/UNDER_") else "OVER_UNDER_"
+            mid_tok = m_type[len(prefix) : -len("_CARDS")]
+            line_str = N.canonical_line(mid_tok)
+            ro = next((r for r in runners if "más" in r["runnerName"].lower() or "mas" in r["runnerName"].lower() or "over" in r["runnerName"].lower()), None)
+            ru = next((r for r in runners if "menos" in r["runnerName"].lower() or "under" in r["runnerName"].lower()), None)
+            if ro and ru and line_str:
+                return [
+                    (ro, N.MARKET_OVER_UNDER, N.SEL_OVER, "ft", line_str, "cards"),
+                    (ru, N.MARKET_OVER_UNDER, N.SEL_UNDER, "ft", line_str, "cards"),
+                ]
+
         if m_type.startswith("OVER_UNDER_") and len(runners) == 2:
             suffix = m_type.removeprefix("OVER_UNDER_")
             period = "1h" if suffix.startswith("HALF_TIME_") else "ft"
