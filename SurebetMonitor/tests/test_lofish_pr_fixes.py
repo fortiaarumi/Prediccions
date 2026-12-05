@@ -257,22 +257,34 @@ def test_betfair_cards_and_betway_dnb_btts_and_jokerbet_odd_even():
     assert r_fb[:5] == (N.MARKET_ODD_EVEN, "EVEN", "2h", None, "goals")
 
 
-def test_bet365_quota_defaults_and_env_override(monkeypatch, tmp_path: Path):
+def test_bet365_quota_env_and_config_cannot_raise_main_limits(monkeypatch, tmp_path: Path):
     monkeypatch.setattr("scrapers.bet365.worktree_path", lambda rel: tmp_path / "q.json")
-    monkeypatch.setattr("scrapers.bet365.get_env_secret", lambda name: None)
-    default_scraper = Bet365Scraper(AppConfig(), ScraperConfig(key="bet365", options={}))
-    assert (default_scraper.quota.hard_limit, default_scraper.quota.preventive_global_stop) == (500, 480)
-
     env_map = {
-        "MOVIODDS_HARD_MONTHLY_LIMIT": "5000",
-        "MOVIODDS_PREVENTIVE_STOP": "4800",
-        "MOVIODDS_LOCAL_MONTHLY_CAP": "5000",
+        "MOVIODDS_HARD_MONTHLY_LIMIT": "9000",
+        "MOVIODDS_PREVENTIVE_STOP": "8500",
+        "MOVIODDS_LOCAL_MONTHLY_CAP": "9000",
     }
     monkeypatch.setattr("scrapers.bet365.get_env_secret", lambda name: env_map.get(name))
-    paid_scraper = Bet365Scraper(AppConfig(), ScraperConfig(key="bet365", options={}))
-    assert (paid_scraper.quota.hard_limit, paid_scraper.quota.preventive_global_stop, paid_scraper.quota.local_monthly_cap) == (5000, 4800, 5000)
-    assert paid_scraper.quota.can_spend(600, now_utc=NOW)[0] is True
-    assert MoviOddsQuotaGuard(tmp_path / "q2.json", hard_limit=5000, preventive_global_stop=4800).hard_limit == 5000
+    scraper = Bet365Scraper(
+        AppConfig(),
+        ScraperConfig(
+            key="bet365",
+            options={
+                "hard_monthly_limit": 9000,
+                "preventive_global_stop": 8500,
+                "local_monthly_cap": 9000,
+            },
+        ),
+    )
+    assert (scraper.quota.hard_limit, scraper.quota.preventive_global_stop, scraper.quota.local_monthly_cap) == (500, 480, 500)
+    assert scraper.quota.can_spend(480, now_utc=NOW)[0] is True
+    assert scraper.quota.can_spend(481, now_utc=NOW)[0] is False
+
+    # Also clamp direct constructor callers, not only environment and JSON config.
+    direct = MoviOddsQuotaGuard(
+        tmp_path / "q2.json", hard_limit=9000, preventive_global_stop=8500, local_monthly_cap=9000,
+    )
+    assert (direct.hard_limit, direct.preventive_global_stop, direct.local_monthly_cap) == (500, 480, 500)
 
 
 def test_williamhill_fetch_event_uses_cached_competition_and_handles_absence_and_403(monkeypatch, tmp_path: Path):
