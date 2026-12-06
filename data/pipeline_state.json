@@ -1,87 +1,87 @@
 {
   "LALIGA": {
-    "last_predicted_jornada": 14,
-    "last_predicted_date": "2026-11-30",
+    "last_predicted_jornada": 15,
+    "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 14
   },
   "PREMIER": {
-    "last_predicted_jornada": 13,
-    "last_predicted_date": "2026-12-03",
+    "last_predicted_jornada": 14,
+    "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 13
   },
   "HYPERMOTION": {
-    "last_predicted_jornada": 16,
-    "last_predicted_date": "2026-11-30",
+    "last_predicted_jornada": 17,
+    "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 16
   },
   "CHAMPIONSHIP": {
-    "last_predicted_jornada": 11,
-    "last_predicted_date": "2026-10-17",
+    "last_predicted_jornada": 19,
+    "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 18
   },
   "BUNDESLIGA": {
-    "last_predicted_jornada": 7,
-    "last_predicted_date": "2026-10-19",
+    "last_predicted_jornada": 12,
+    "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 11
   },
   "LIGUE1": {
-    "last_predicted_jornada": 7,
-    "last_predicted_date": "2026-10-18",
+    "last_predicted_jornada": 13,
+    "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 12
   },
   "SERIEA": {
-    "last_predicted_jornada": 13,
-    "last_predicted_date": "2026-11-30",
+    "last_predicted_jornada": 14,
+    "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 13
   },
-  "updated_at": "2026-12-04T21:36:20.965657",
+  "updated_at": "2026-12-06T03:26:58.301222",
   "pipeline_status": {
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)",
     "status": "PARTIAL",
-    "last_run_timestamp": "2026-12-04T21:36:20.965586+00:00",
+    "last_run_timestamp": "2026-12-06T03:26:58.301137+00:00",
     "last_success_timestamp": "2026-10-25T12:05:07.729707+00:00",
-    "duration_seconds": 274.89,
+    "duration_seconds": 380.99,
     "last_attempt_status": "PARTIAL",
-    "last_attempt_timestamp": "2026-12-04T21:31:46.077632+00:00",
-    "last_error": "Combinades diàries: 0/6; SAFE: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; SEMI: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; RISKY: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.",
+    "last_attempt_timestamp": "2026-12-06T03:20:37.310272+00:00",
+    "last_error": "Combinades diàries: 0/6; SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 22 partits afectats. Codi de font: BLOCKED_HTTP_403.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 22 partits afectats. Codi de font: BLOCKED_HTTP_403.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 22 partits afectats. Codi de font: BLOCKED_HTTP_403.",
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T21:35:04.422054+00:00",
-        "details": "Resultats i Elo revisats per a 7 lligues; 1 partits nous ingerits."
+        "last_success": "2026-12-06T03:25:37.362069+00:00",
+        "details": "Resultats i Elo revisats per a 7 lligues; 43 partits nous ingerits."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T21:35:04.422054+00:00",
-        "details": "Resultats i Elo revisats per a 7 lligues; 1 partits nous ingerits."
+        "last_success": "2026-12-06T03:25:37.362069+00:00",
+        "details": "Resultats i Elo revisats per a 7 lligues; 43 partits nous ingerits."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T21:35:04.448561+00:00",
+        "last_success": "2026-12-06T03:25:37.384248+00:00",
         "details": "Designacions CTA/PGMOL comprovades per a 7 lligues."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T21:35:04.448579+00:00",
-        "details": "Prediccions processades per a 0 lligues amb les quotes disponibles."
+        "last_success": "2026-12-06T03:26:17.446433+00:00",
+        "details": "Prediccions processades per a 7 lligues amb les quotes disponibles."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
         "status": "PARTIAL",
         "last_success": "2026-10-25T12:04:50+00:00",
-        "details": "Suite del dia: 0/6 combinades; quotes únicament de Winamax. SAFE: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; SEMI: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5.; RISKY: No hi ha seleccions Winamax verificades amb quota vàlida. Partits analitzats: 5."
+        "details": "Suite del dia: 0/6 combinades; quotes únicament de Winamax. SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 22 partits afectats. Codi de font: BLOCKED_HTTP_403.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 22 partits afectats. Codi de font: BLOCKED_HTTP_403.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 22 partits afectats. Codi de font: BLOCKED_HTTP_403."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-12-04T21:36:20.965562+00:00",
+        "last_success": "2026-12-06T03:26:58.301110+00:00",
         "details": "data.json s'ha exportat i preserva els historials existents."
       }
     }
