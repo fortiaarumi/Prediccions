@@ -465,9 +465,17 @@ def _single_markets(match: dict[str, Any], groups: list[dict[str, Any]], source_
             odd = float(quote["decimal_odds"])
             calc = engine.calculate_market_value(probability / 100.0, odd, push / 100.0)
             label, category = _selection_label(match, group, code)
+            ev_val = calc.get("ev_pct")
+            kelly_val = calc.get("kelly_pct")
+            w_url = match.get("url_winamax") or (match.get("odds_winamax") or {}).get("url") or "https://www.winamax.es"
             market = {
                 **calc,
                 "name": label,
+                "selection": label,
+                "selection_name": label,
+                "edge_pct": ev_val,
+                "edge_pct_winamax": ev_val,
+                "kelly_stake": kelly_val,
                 "category": category,
                 "market_type": group["market_type"],
                 "market_period": group.get("period"),
@@ -489,7 +497,8 @@ def _single_markets(match: dict[str, Any], groups: list[dict[str, Any]], source_
                 "competition_id": match.get("competition_id"),
                 "date": match.get("date"),
                 "match_id": match.get("match_id"),
-                "url": match.get("url_winamax") or "https://www.winamax.es",
+                "url": w_url,
+                "winamax_url": w_url,
             }
             all_markets.append(market)
             if calc.get("is_value"):

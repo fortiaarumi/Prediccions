@@ -283804,7 +283804,13 @@
       "date": "12.12.2026 17:30",
       "match_id": "BUNDESLIGA_J13_BMG_SGE",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513372",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "1 - Victòria Borussia M'gladbach",
+      "selection_name": "1 - Victòria Borussia M'gladbach",
+      "edge_pct": 4.8,
+      "edge_pct_winamax": 4.8,
+      "kelly_stake": 0.7,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513372"
     },
     {
       "model_prob": 31.5,
@@ -283841,7 +283847,13 @@
       "date": "12.12.2026 14:30",
       "match_id": "BUNDESLIGA_J13_BVB_FCA",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513364",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "2 - Victòria FC Augsburgo",
+      "selection_name": "2 - Victòria FC Augsburgo",
+      "edge_pct": 57.5,
+      "edge_pct_winamax": 57.5,
+      "kelly_stake": 3.6,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513364"
     },
     {
       "model_prob": 25.5,
@@ -283878,7 +283890,13 @@
       "date": "12.12.2026 14:30",
       "match_id": "BUNDESLIGA_J13_BVB_FCA",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513364",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 27.5,
+      "edge_pct_winamax": 27.5,
+      "kelly_stake": 1.7,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513364"
     },
     {
       "model_prob": 25.5,
@@ -283915,7 +283933,13 @@
       "date": "12.12.2026 14:30",
       "match_id": "BUNDESLIGA_J13_KOE_RBL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513376",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 4.5,
+      "edge_pct_winamax": 4.5,
+      "kelly_stake": 0.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513376"
     },
     {
       "model_prob": 38.7,
@@ -283952,7 +283976,13 @@
       "date": "12.12.2026 14:30",
       "match_id": "BUNDESLIGA_J13_KOE_RBL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513376",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "1 - Victòria 1. FC Colonia",
+      "selection_name": "1 - Victòria 1. FC Colonia",
+      "edge_pct": 29.6,
+      "edge_pct_winamax": 29.6,
+      "kelly_stake": 3.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513376"
     },
     {
       "model_prob": 25.6,
@@ -283989,7 +284019,13 @@
       "date": "13.12.2026 18:30",
       "match_id": "BUNDESLIGA_J13_SVW_B04",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513378",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 7.5,
+      "edge_pct_winamax": 7.5,
+      "kelly_stake": 0.6,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513378"
     },
     {
       "model_prob": 38.8,
@@ -284026,7 +284062,13 @@
       "date": "13.12.2026 18:30",
       "match_id": "BUNDESLIGA_J13_SVW_B04",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513378",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "1 - Victòria Werder Bremen",
+      "selection_name": "1 - Victòria Werder Bremen",
+      "edge_pct": 33.9,
+      "edge_pct_winamax": 33.9,
+      "kelly_stake": 3.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513378"
     },
     {
       "model_prob": 25.7,
@@ -284063,7 +284105,13 @@
       "date": "13.12.2026 16:30",
       "match_id": "BUNDESLIGA_J13_TSG_BAY",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513368",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 18.2,
+      "edge_pct_winamax": 18.2,
+      "kelly_stake": 1.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513368"
     },
     {
       "model_prob": 34.8,
@@ -284100,7 +284148,13 @@
       "date": "13.12.2026 16:30",
       "match_id": "BUNDESLIGA_J13_TSG_BAY",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513368",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "1 - Victòria TSG Hoffenheim",
+      "selection_name": "1 - Victòria TSG Hoffenheim",
+      "edge_pct": 39.2,
+      "edge_pct_winamax": 39.2,
+      "kelly_stake": 3.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513368"
     },
     {
       "model_prob": 26.6,
@@ -284137,7 +284191,13 @@
       "date": "12.12.2026 14:30",
       "match_id": "BUNDESLIGA_J13_VFB_FCU",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513366",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "2 - Victòria 1. FC Union Berlin",
+      "selection_name": "2 - Victòria 1. FC Union Berlin",
+      "edge_pct": 66.3,
+      "edge_pct_winamax": 66.3,
+      "kelly_stake": 3.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513366"
     },
     {
       "model_prob": 24.7,
@@ -284174,7 +284234,13 @@
       "date": "12.12.2026 14:30",
       "match_id": "BUNDESLIGA_J13_VFB_FCU",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72513366",
-      "competition_name": "BUNDESLIGA"
+      "competition_name": "BUNDESLIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 38.3,
+      "edge_pct_winamax": 38.3,
+      "kelly_stake": 2.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72513366"
     },
     {
       "model_prob": 40.3,
@@ -284211,7 +284277,13 @@
       "date": "09.12.2026 20:45",
       "match_id": "CHAMPIONSHIP_J20_DER_BRC",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72340144",
-      "competition_name": "CHAMPIONSHIP"
+      "competition_name": "CHAMPIONSHIP",
+      "selection": "1 - Victòria Derby County",
+      "selection_name": "1 - Victòria Derby County",
+      "edge_pct": 2.8,
+      "edge_pct_winamax": 2.8,
+      "kelly_stake": 0.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72340144"
     },
     {
       "model_prob": 55.8,
@@ -284248,7 +284320,13 @@
       "date": "09.12.2026 20:45",
       "match_id": "CHAMPIONSHIP_J20_PNE_POR",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72340148",
-      "competition_name": "CHAMPIONSHIP"
+      "competition_name": "CHAMPIONSHIP",
+      "selection": "1 - Victòria Preston North End",
+      "selection_name": "1 - Victòria Preston North End",
+      "edge_pct": 47.9,
+      "edge_pct_winamax": 47.9,
+      "kelly_stake": 7.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72340148"
     },
     {
       "model_prob": 47.5,
@@ -284285,7 +284363,13 @@
       "date": "09.12.2026 21:00",
       "match_id": "CHAMPIONSHIP_J20_SOU_BNL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72340150",
-      "competition_name": "CHAMPIONSHIP"
+      "competition_name": "CHAMPIONSHIP",
+      "selection": "2 - Victòria Burnley",
+      "selection_name": "2 - Victòria Burnley",
+      "edge_pct": 123.2,
+      "edge_pct_winamax": 123.2,
+      "kelly_stake": 8.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72340150"
     },
     {
       "model_prob": 27.3,
@@ -284322,7 +284406,13 @@
       "date": "09.12.2026 21:00",
       "match_id": "CHAMPIONSHIP_J20_SOU_BNL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72340150",
-      "competition_name": "CHAMPIONSHIP"
+      "competition_name": "CHAMPIONSHIP",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 17.4,
+      "edge_pct_winamax": 17.4,
+      "kelly_stake": 1.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72340150"
     },
     {
       "model_prob": 41.1,
@@ -284359,7 +284449,13 @@
       "date": "09.12.2026 21:00",
       "match_id": "HYPERMOTION_J13_AND_MLL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/76775200",
-      "competition_name": "HYPERMOTION"
+      "competition_name": "HYPERMOTION",
+      "selection": "1 - Victòria FC Andorra",
+      "selection_name": "1 - Victòria FC Andorra",
+      "edge_pct": 11.0,
+      "edge_pct_winamax": 11.0,
+      "kelly_stake": 1.6,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/76775200"
     },
     {
       "model_prob": 40.1,
@@ -284396,7 +284492,13 @@
       "date": "09.12.2026 21:00",
       "match_id": "HYPERMOTION_J13_CAS_EIB",
       "url": "https://www.winamax.es/apuestas-deportivas/match/76775186",
-      "competition_name": "HYPERMOTION"
+      "competition_name": "HYPERMOTION",
+      "selection": "2 - Victòria SD Eibar",
+      "selection_name": "2 - Victòria SD Eibar",
+      "edge_pct": 108.5,
+      "edge_pct_winamax": 108.5,
+      "kelly_stake": 6.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/76775186"
     },
     {
       "model_prob": 30.5,
@@ -284433,7 +284535,13 @@
       "date": "09.12.2026 21:00",
       "match_id": "HYPERMOTION_J13_CAS_EIB",
       "url": "https://www.winamax.es/apuestas-deportivas/match/76775186",
-      "competition_name": "HYPERMOTION"
+      "competition_name": "HYPERMOTION",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 40.3,
+      "edge_pct_winamax": 40.3,
+      "kelly_stake": 2.8,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/76775186"
     },
     {
       "model_prob": 60.3,
@@ -284470,7 +284578,13 @@
       "date": "09.12.2026 21:00",
       "match_id": "HYPERMOTION_J13_GRA_TEN",
       "url": "https://www.winamax.es/apuestas-deportivas/match/76897228",
-      "competition_name": "HYPERMOTION"
+      "competition_name": "HYPERMOTION",
+      "selection": "1 - Victòria Granada CF",
+      "selection_name": "1 - Victòria Granada CF",
+      "edge_pct": 14.6,
+      "edge_pct_winamax": 14.6,
+      "kelly_stake": 4.0,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/76897228"
     },
     {
       "model_prob": 13.0,
@@ -284507,7 +284621,13 @@
       "date": "13.12.2026 13:00",
       "match_id": "LALIGA_J16_ATM_VAL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478766",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "2 - Victòria Valencia CF",
+      "selection_name": "2 - Victòria Valencia CF",
+      "edge_pct": 4.0,
+      "edge_pct_winamax": 4.0,
+      "kelly_stake": 0.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478766"
     },
     {
       "model_prob": 23.3,
@@ -284544,7 +284664,13 @@
       "date": "13.12.2026 13:00",
       "match_id": "LALIGA_J16_ATM_VAL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478766",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 25.8,
+      "edge_pct_winamax": 25.8,
+      "kelly_stake": 1.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478766"
     },
     {
       "model_prob": 21.7,
@@ -284581,7 +284707,13 @@
       "date": "12.12.2026 20:00",
       "match_id": "LALIGA_J16_BET_RDS",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478768",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 21.5,
+      "edge_pct_winamax": 21.5,
+      "kelly_stake": 1.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478768"
     },
     {
       "model_prob": 29.7,
@@ -284618,7 +284750,13 @@
       "date": "11.12.2026 20:00",
       "match_id": "LALIGA_J16_ELC_SEV",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478772",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 3.9,
+      "edge_pct_winamax": 3.9,
+      "kelly_stake": 0.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478772"
     },
     {
       "model_prob": 32.7,
@@ -284655,7 +284793,13 @@
       "date": "11.12.2026 20:00",
       "match_id": "LALIGA_J16_ELC_SEV",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478772",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "1 - Victòria Elche CF",
+      "selection_name": "1 - Victòria Elche CF",
+      "edge_pct": 17.7,
+      "edge_pct_winamax": 17.7,
+      "kelly_stake": 1.7,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478772"
     },
     {
       "model_prob": 43.1,
@@ -284692,7 +284836,13 @@
       "date": "14.12.2026 20:00",
       "match_id": "LALIGA_J16_ESP_CEL",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478774",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "1 - Victòria RCD Espanyol",
+      "selection_name": "1 - Victòria RCD Espanyol",
+      "edge_pct": 5.6,
+      "edge_pct_winamax": 5.6,
+      "kelly_stake": 1.0,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478774"
     },
     {
       "model_prob": 53.7,
@@ -284729,7 +284879,13 @@
       "date": "12.12.2026 13:00",
       "match_id": "LALIGA_J16_LEV_ALA",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478776",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "1 - Victòria Levante UD",
+      "selection_name": "1 - Victòria Levante UD",
+      "edge_pct": 36.9,
+      "edge_pct_winamax": 36.9,
+      "kelly_stake": 6.0,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478776"
     },
     {
       "model_prob": 25.9,
@@ -284766,7 +284922,13 @@
       "date": "12.12.2026 17:30",
       "match_id": "LALIGA_J16_MAL_FCB",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478778",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 133.1,
+      "edge_pct_winamax": 133.1,
+      "kelly_stake": 4.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478778"
     },
     {
       "model_prob": 16.6,
@@ -284803,7 +284965,13 @@
       "date": "12.12.2026 17:30",
       "match_id": "LALIGA_J16_MAL_FCB",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478778",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "1 - Victòria Málaga CF",
+      "selection_name": "1 - Victòria Málaga CF",
+      "edge_pct": 99.2,
+      "edge_pct_winamax": 99.2,
+      "kelly_stake": 2.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478778"
     },
     {
       "model_prob": 12.6,
@@ -284840,7 +285008,13 @@
       "date": "13.12.2026 20:00",
       "match_id": "LALIGA_J16_RMA_OSA",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478780",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "2 - Victòria CA Osasuna",
+      "selection_name": "2 - Victòria CA Osasuna",
+      "edge_pct": 51.2,
+      "edge_pct_winamax": 51.2,
+      "kelly_stake": 1.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478780"
     },
     {
       "model_prob": 22.7,
@@ -284877,7 +285051,13 @@
       "date": "13.12.2026 20:00",
       "match_id": "LALIGA_J16_RMA_OSA",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478780",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 92.9,
+      "edge_pct_winamax": 92.9,
+      "kelly_stake": 3.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478780"
     },
     {
       "model_prob": 25.3,
@@ -284914,7 +285094,13 @@
       "date": "13.12.2026 17:30",
       "match_id": "LALIGA_J16_RSO_GET",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478782",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 6.3,
+      "edge_pct_winamax": 6.3,
+      "kelly_stake": 0.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478782"
     },
     {
       "model_prob": 25.7,
@@ -284951,7 +285137,13 @@
       "date": "12.12.2026 15:15",
       "match_id": "LALIGA_J16_VIL_RAY",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72478784",
-      "competition_name": "LALIGA"
+      "competition_name": "LALIGA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 7.9,
+      "edge_pct_winamax": 7.9,
+      "kelly_stake": 0.6,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72478784"
     },
     {
       "model_prob": 28.1,
@@ -284988,7 +285180,13 @@
       "date": "11.12.2026 19:45",
       "match_id": "LIGUE1_J14_AJA_TFC",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 4.0,
+      "edge_pct_winamax": 4.0,
+      "kelly_stake": 0.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 37.2,
@@ -285025,7 +285223,13 @@
       "date": "11.12.2026 19:45",
       "match_id": "LIGUE1_J14_AJA_TFC",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "1 - Victòria AJ Auxerre",
+      "selection_name": "1 - Victòria AJ Auxerre",
+      "edge_pct": 43.2,
+      "edge_pct_winamax": 43.2,
+      "kelly_stake": 3.8,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 26.6,
@@ -285062,7 +285266,13 @@
       "date": "12.12.2026 19:45",
       "match_id": "LIGUE1_J14_BRS_EST",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "2 - Victòria ES Troyes AC",
+      "selection_name": "2 - Victòria ES Troyes AC",
+      "edge_pct": 11.7,
+      "edge_pct_winamax": 11.7,
+      "kelly_stake": 0.9,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 27.5,
@@ -285099,7 +285309,13 @@
       "date": "12.12.2026 19:45",
       "match_id": "LIGUE1_J14_BRS_EST",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 4.5,
+      "edge_pct_winamax": 4.5,
+      "kelly_stake": 0.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 39.9,
@@ -285136,7 +285352,13 @@
       "date": "13.12.2026 14:00",
       "match_id": "LIGUE1_J14_FCL_LIL",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "1 - Victòria FC Lorient",
+      "selection_name": "1 - Victòria FC Lorient",
+      "edge_pct": 15.7,
+      "edge_pct_winamax": 15.7,
+      "kelly_stake": 2.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 39.7,
@@ -285173,7 +285395,13 @@
       "date": "12.12.2026 19:45",
       "match_id": "LIGUE1_J14_HAC_LMA",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "1 - Victòria Le Havre AC",
+      "selection_name": "1 - Victòria Le Havre AC",
+      "edge_pct": 5.2,
+      "edge_pct_winamax": 5.2,
+      "kelly_stake": 0.8,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 27.8,
@@ -285210,7 +285438,13 @@
       "date": "13.12.2026 19:45",
       "match_id": "LIGUE1_J14_OL_OM",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 0.1,
+      "edge_pct_winamax": 0.1,
+      "kelly_stake": 0.0,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 28.8,
@@ -285247,7 +285481,13 @@
       "date": "12.12.2026 16:15",
       "match_id": "LIGUE1_J14_PSG_PFC",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "2 - Victòria Paris FC",
+      "selection_name": "2 - Victòria Paris FC",
+      "edge_pct": 64.2,
+      "edge_pct_winamax": 64.2,
+      "kelly_stake": 3.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 27.7,
@@ -285284,7 +285524,13 @@
       "date": "12.12.2026 16:15",
       "match_id": "LIGUE1_J14_PSG_PFC",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 41.3,
+      "edge_pct_winamax": 41.3,
+      "kelly_stake": 2.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 28.1,
@@ -285321,7 +285567,13 @@
       "date": "12.12.2026 19:45",
       "match_id": "LIGUE1_J14_SCO_RCS",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 8.2,
+      "edge_pct_winamax": 8.2,
+      "kelly_stake": 0.7,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 38.4,
@@ -285358,7 +285610,13 @@
       "date": "12.12.2026 19:45",
       "match_id": "LIGUE1_J14_SCO_RCS",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "1 - Victòria Angers SCO",
+      "selection_name": "1 - Victòria Angers SCO",
+      "edge_pct": 42.1,
+      "edge_pct_winamax": 42.1,
+      "kelly_stake": 3.9,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 27.5,
@@ -285395,7 +285653,13 @@
       "date": "13.12.2026 16:15",
       "match_id": "LIGUE1_J14_SRFC_ASM",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "LIGUE1"
+      "competition_name": "LIGUE1",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 0.4,
+      "edge_pct_winamax": 0.4,
+      "kelly_stake": 0.0,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 24.8,
@@ -285432,7 +285696,13 @@
       "date": "13.12.2026 14:00",
       "match_id": "PREMIER_J15_ARS_BOU",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221476",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 4.2,
+      "edge_pct_winamax": 4.2,
+      "kelly_stake": 0.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221476"
     },
     {
       "model_prob": 24.7,
@@ -285469,7 +285739,13 @@
       "date": "13.12.2026 14:00",
       "match_id": "PREMIER_J15_BHA_EVE",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221478",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 1.3,
+      "edge_pct_winamax": 1.3,
+      "kelly_stake": 0.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221478"
     },
     {
       "model_prob": 26.7,
@@ -285506,7 +285782,13 @@
       "date": "13.12.2026 19:00",
       "match_id": "PREMIER_J15_CRY_MAN",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 0.1,
+      "edge_pct_winamax": 0.1,
+      "kelly_stake": 0.0,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 44.1,
@@ -285543,7 +285825,13 @@
       "date": "13.12.2026 19:00",
       "match_id": "PREMIER_J15_CRY_MAN",
       "url": "https://www.winamax.es/apuestas-deportivas",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "1 - Victòria Crystal Palace",
+      "selection_name": "1 - Victòria Crystal Palace",
+      "edge_pct": 36.7,
+      "edge_pct_winamax": 36.7,
+      "kelly_stake": 4.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas"
     },
     {
       "model_prob": 51.4,
@@ -285580,7 +285868,13 @@
       "date": "12.12.2026 15:00",
       "match_id": "PREMIER_J15_FUL_BRE",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221484",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "1 - Victòria Fulham",
+      "selection_name": "1 - Victòria Fulham",
+      "edge_pct": 43.9,
+      "edge_pct_winamax": 43.9,
+      "kelly_stake": 6.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221484"
     },
     {
       "model_prob": 27.3,
@@ -285617,7 +285911,13 @@
       "date": "14.12.2026 20:00",
       "match_id": "PREMIER_J15_HUL_TOT",
       "url": "https://www.winamax.es/apuestas-deportivas/match/75807060",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 3.7,
+      "edge_pct_winamax": 3.7,
+      "kelly_stake": 0.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/75807060"
     },
     {
       "model_prob": 59.9,
@@ -285654,7 +285954,13 @@
       "date": "12.12.2026 15:00",
       "match_id": "PREMIER_J15_IPS_NEW",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221488",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "2 - Victòria Newcastle United",
+      "selection_name": "2 - Victòria Newcastle United",
+      "edge_pct": 17.4,
+      "edge_pct_winamax": 17.4,
+      "kelly_stake": 4.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221488"
     },
     {
       "model_prob": 67.2,
@@ -285691,7 +285997,13 @@
       "date": "12.12.2026 15:00",
       "match_id": "PREMIER_J15_LIV_LEE",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221490",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "1 - Victòria Liverpool",
+      "selection_name": "1 - Victòria Liverpool",
+      "edge_pct": 16.9,
+      "edge_pct_winamax": 16.9,
+      "kelly_stake": 5.7,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221490"
     },
     {
       "model_prob": 24.4,
@@ -285728,7 +286040,13 @@
       "date": "12.12.2026 17:30",
       "match_id": "PREMIER_J15_MCI_CHE",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221492",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "2 - Victòria Chelsea",
+      "selection_name": "2 - Victòria Chelsea",
+      "edge_pct": 12.2,
+      "edge_pct_winamax": 12.2,
+      "kelly_stake": 0.8,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221492"
     },
     {
       "model_prob": 26.5,
@@ -285765,7 +286083,13 @@
       "date": "12.12.2026 17:30",
       "match_id": "PREMIER_J15_MCI_CHE",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221492",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 21.9,
+      "edge_pct_winamax": 21.9,
+      "kelly_stake": 1.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221492"
     },
     {
       "model_prob": 39.0,
@@ -285802,7 +286126,13 @@
       "date": "13.12.2026 14:00",
       "match_id": "PREMIER_J15_SUN_NFO",
       "url": "https://www.winamax.es/apuestas-deportivas/match/72221494",
-      "competition_name": "PREMIER"
+      "competition_name": "PREMIER",
+      "selection": "1 - Victòria Sunderland",
+      "selection_name": "1 - Victòria Sunderland",
+      "edge_pct": 17.0,
+      "edge_pct_winamax": 17.0,
+      "kelly_stake": 2.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/72221494"
     },
     {
       "model_prob": 28.0,
@@ -285839,7 +286169,13 @@
       "date": "14.12.2026 17:30",
       "match_id": "SERIEA_J15_ATA_GEN",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945466",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "2 - Victòria Genoa CFC",
+      "selection_name": "2 - Victòria Genoa CFC",
+      "edge_pct": 10.6,
+      "edge_pct_winamax": 10.6,
+      "kelly_stake": 0.9,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945466"
     },
     {
       "model_prob": 27.9,
@@ -285876,7 +286212,13 @@
       "date": "14.12.2026 17:30",
       "match_id": "SERIEA_J15_ATA_GEN",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945466",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 7.4,
+      "edge_pct_winamax": 7.4,
+      "kelly_stake": 0.7,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945466"
     },
     {
       "model_prob": 41.8,
@@ -285913,7 +286255,13 @@
       "date": "12.12.2026 14:00",
       "match_id": "SERIEA_J15_CAG_VEN",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945468",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "1 - Victòria Cagliari Calcio",
+      "selection_name": "1 - Victòria Cagliari Calcio",
+      "edge_pct": 4.5,
+      "edge_pct_winamax": 4.5,
+      "kelly_stake": 0.7,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945468"
     },
     {
       "model_prob": 27.9,
@@ -285950,7 +286298,13 @@
       "date": "12.12.2026 19:45",
       "match_id": "SERIEA_J15_COM_BFC",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945470",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "2 - Victòria Bologna FC",
+      "selection_name": "2 - Victòria Bologna FC",
+      "edge_pct": 50.7,
+      "edge_pct_winamax": 50.7,
+      "kelly_stake": 2.9,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945470"
     },
     {
       "model_prob": 28.4,
@@ -285987,7 +286341,13 @@
       "date": "12.12.2026 19:45",
       "match_id": "SERIEA_J15_COM_BFC",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945470",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 13.6,
+      "edge_pct_winamax": 13.6,
+      "kelly_stake": 1.1,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945470"
     },
     {
       "model_prob": 23.0,
@@ -286024,7 +286384,13 @@
       "date": "13.12.2026 14:00",
       "match_id": "SERIEA_J15_INT_TOR",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945472",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "2 - Victòria Torino FC",
+      "selection_name": "2 - Victòria Torino FC",
+      "edge_pct": 118.5,
+      "edge_pct_winamax": 118.5,
+      "kelly_stake": 3.5,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945472"
     },
     {
       "model_prob": 25.9,
@@ -286061,7 +286427,13 @@
       "date": "13.12.2026 14:00",
       "match_id": "SERIEA_J15_INT_TOR",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945472",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 74.8,
+      "edge_pct_winamax": 74.8,
+      "kelly_stake": 3.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945472"
     },
     {
       "model_prob": 26.3,
@@ -286098,7 +286470,13 @@
       "date": "14.12.2026 19:45",
       "match_id": "SERIEA_J15_JUV_MNZ",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945476",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "2 - Victòria AC Monza",
+      "selection_name": "2 - Victòria AC Monza",
+      "edge_pct": 71.0,
+      "edge_pct_winamax": 71.0,
+      "kelly_stake": 3.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945476"
     },
     {
       "model_prob": 28.0,
@@ -286135,7 +286513,13 @@
       "date": "14.12.2026 19:45",
       "match_id": "SERIEA_J15_JUV_MNZ",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945476",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 34.4,
+      "edge_pct_winamax": 34.4,
+      "kelly_stake": 2.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945476"
     },
     {
       "model_prob": 39.1,
@@ -286172,7 +286556,13 @@
       "date": "13.12.2026 11:30",
       "match_id": "SERIEA_J15_LAZ_ASR",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945478",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "1 - Victòria SS Lazio",
+      "selection_name": "1 - Victòria SS Lazio",
+      "edge_pct": 29.0,
+      "edge_pct_winamax": 29.0,
+      "kelly_stake": 3.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945478"
     },
     {
       "model_prob": 28.5,
@@ -286209,7 +286599,13 @@
       "date": "13.12.2026 17:00",
       "match_id": "SERIEA_J15_PAR_FIO",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945484",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 16.8,
+      "edge_pct_winamax": 16.8,
+      "kelly_stake": 1.4,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945484"
     },
     {
       "model_prob": 38.8,
@@ -286246,7 +286642,13 @@
       "date": "13.12.2026 17:00",
       "match_id": "SERIEA_J15_PAR_FIO",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945484",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "1 - Victòria Parma Calcio",
+      "selection_name": "1 - Victòria Parma Calcio",
+      "edge_pct": 94.0,
+      "edge_pct_winamax": 94.0,
+      "kelly_stake": 5.9,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945484"
     },
     {
       "model_prob": 27.5,
@@ -286283,7 +286685,13 @@
       "date": "11.12.2026 19:45",
       "match_id": "SERIEA_J15_UDI_FRO",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945486",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "X - Empat",
+      "selection_name": "X - Empat",
+      "edge_pct": 3.1,
+      "edge_pct_winamax": 3.1,
+      "kelly_stake": 0.3,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945486"
     },
     {
       "model_prob": 39.1,
@@ -286320,7 +286728,13 @@
       "date": "11.12.2026 19:45",
       "match_id": "SERIEA_J15_UDI_FRO",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945486",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "1 - Victòria Udinese Calcio",
+      "selection_name": "1 - Victòria Udinese Calcio",
+      "edge_pct": 17.3,
+      "edge_pct_winamax": 17.3,
+      "kelly_stake": 2.2,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945486"
     },
     {
       "model_prob": 43.0,
@@ -286357,7 +286771,13 @@
       "date": "12.12.2026 17:00",
       "match_id": "SERIEA_J15_USL_SAS",
       "url": "https://www.winamax.es/apuestas-deportivas/match/71945480",
-      "competition_name": "SERIEA"
+      "competition_name": "SERIEA",
+      "selection": "1 - Victòria US Lecce",
+      "selection_name": "1 - Victòria US Lecce",
+      "edge_pct": 5.4,
+      "edge_pct_winamax": 5.4,
+      "kelly_stake": 0.9,
+      "winamax_url": "https://www.winamax.es/apuestas-deportivas/match/71945480"
     }
   ],
   "archived_unverified_bets": [],

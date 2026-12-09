@@ -58,7 +58,7 @@ window.cleanSelectionName = cleanSelectionName;
 
 function describeSelection(leg, event = leg) {
   const [home, away] = cleanSelectionName(event.matchup || '').split(/\s+vs\.?\s+/i);
-  const raw = cleanSelectionName(leg.selection_name || leg.outcome_label || leg.selection || '');
+  const raw = cleanSelectionName(leg.selection_name || leg.outcome_label || leg.selection || leg.name || '');
   const code = leg.selection_code || leg.selection;
   const key = String(event.market_key || leg.category || '');
   const [type, ...spec] = key.split('|')[0].split(':');
