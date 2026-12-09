@@ -212,6 +212,8 @@ class LocalMonitorAgent:
             return "FAILED"
 
         dur = 0 if continuous else max(60, min(int(duration_sec), 86400))
+        dur_label = "mode continu" if continuous else f"{dur}s"
+        logger.info("▶ Sessió reclamada des de la web (id=%s, durada=%s). Engegant scrapers en viu...", session_id, dur_label)
         proc = self._spawn_monitor()
         t0 = time.monotonic()
         final_status = "COMPLETED"
@@ -246,6 +248,7 @@ class LocalMonitorAgent:
             self._rpc("cancel_session", {"p_session_id": session_id})
         else:
             self._rpc("fail_session", {"p_session_id": session_id, "p_error_message": err_msg or "Error"})
+        logger.info("■ Sessió %s finalitzada amb estat: %s", session_id, final_status)
         return final_status
 
     def poll_once(self) -> Optional[str]:
@@ -279,8 +282,18 @@ class LocalMonitorAgent:
             self.allow_continuous,
             self.poll_interval,
         )
+        idle_polls = 0
         while self._running and not self._check_local_stop():
-            self.poll_once()
+            res = self.poll_once()
+            if res is None:
+                idle_polls += 1
+                if idle_polls == 1 or idle_polls % 3 == 0:
+                    logger.info(
+                        "⏳ Agent connectat a Supabase (%s) · esperant sessió des de la web (Ctrl+C per aturar)...",
+                        self.display_name,
+                    )
+            else:
+                idle_polls = 0
             for _ in range(int(self.poll_interval)):
                 if not self._running or self._check_local_stop():
                     break

@@ -26,7 +26,7 @@ def setup_logging(config: LoggingConfig | None = None, *, level: str | None = No
     handler.setFormatter(logging.Formatter(
         "%(asctime)s %(levelname)s %(name)s %(message)s"))
     console = logging.StreamHandler()
-    console.setFormatter(logging.Formatter("%(message)s"))
+    console.setFormatter(logging.Formatter("[%(asctime)s] %(message)s", datefmt="%H:%M:%S"))
     root.addHandler(handler)
     root.addHandler(console)
     _configured = True
