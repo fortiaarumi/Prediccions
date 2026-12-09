@@ -632,7 +632,7 @@ class Bet365Scraper(BaseScraper):
                     continue
 
                 mtype, sel, mperiod, mline, mvariant, is_boost, rule = self._classify_quote(q, sport, home, away, bo3_total_sets=bo3_total_sets)
-                if opts.get("skip_other", False) and mtype == N.MARKET_OTHER:
+                if opts.get("skip_other", False) and mtype == N.MARKET_OTHER and not is_boost:
                     continue
                 rec = OddsRecord(
                     bookmaker=self.key,
