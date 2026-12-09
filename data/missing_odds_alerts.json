@@ -1,144 +1,636 @@
 {
-  "count": 6,
+  "count": 10,
   "alerts": [
     {
-      "id": "sec_CHAMPIONSHIP_boltonwanderers_bristolcity",
-      "competition_id": "CHAMPIONSHIP",
-      "competition_name": "EFL Championship",
-      "matchup": "Bolton Wanderers vs Bristol City",
-      "home_team": "Bolton Wanderers",
-      "away_team": "Bristol City",
-      "date": "31.10.2026 16:00",
-      "jornada": 13,
-      "alert_type": "MISSING_SECONDARY_MARKET",
-      "missing_markets": [
-        "Over/Under 2.5",
-        "BTTS (Ambdós Marquen)"
-      ],
-      "market_reasons": [
-        "Over/Under 2.5 (absent)",
-        "BTTS (absent)"
-      ],
+      "id": "PREMIER_crystal_palace_manchester_utd",
+      "competition_id": "PREMIER",
+      "competition_name": "Premier League",
+      "matchup": "Crystal Palace vs Manchester Utd",
+      "home_team": "Crystal Palace",
+      "away_team": "Manchester Utd",
+      "date": "13.12.2026 19:00",
+      "jornada": 15,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 21,
+          "expected_matches": 21,
+          "structurally_valid_matches": 20,
+          "verified_matches": 20,
+          "usable_markets": 20,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 1,
+          "discard_reasons": {
+            "missing_competitor_identity": 1
+          },
+          "verified_match_ids": [
+            "72221476",
+            "72221478",
+            "72221480",
+            "72221482",
+            "72221484",
+            "72221488",
+            "72221490",
+            "72221492",
+            "72221494",
+            "72221496",
+            "72221498",
+            "72221500",
+            "72221502",
+            "72221504",
+            "72221506",
+            "72221508",
+            "72221510",
+            "72221512",
+            "72221514",
+            "75807060"
+          ],
+          "received_valid_ratio": 0.9523809523809523,
+          "expected_coverage_ratio": 0.9523809523809523,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "PREMIER",
+            "category_id": "1",
+            "tournament_id": "1"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 22.01,
+        "payload_match_count": 858,
+        "target_tournament_id": "1",
+        "competition_match_count": 20,
+        "raw_competition_match_count": 20,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
       "missing_bookmakers": [
-        "Bet365 (Over/Under 2.5 (absent), BTTS (absent))"
+        "Winamax"
       ],
-      "severity": "info",
-      "message": "Bet365 mercats secundaris no vàlids per a Bolton Wanderers vs Bristol City: Over/Under 2.5 (absent), BTTS (absent)."
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit Crystal Palace vs Manchester Utd."
     },
     {
-      "id": "sec_CHAMPIONSHIP_burnley_portsmouth",
-      "competition_id": "CHAMPIONSHIP",
-      "competition_name": "EFL Championship",
-      "matchup": "Burnley vs Portsmouth",
-      "home_team": "Burnley",
-      "away_team": "Portsmouth",
-      "date": "31.10.2026 16:00",
-      "jornada": 13,
-      "alert_type": "MISSING_SECONDARY_MARKET",
-      "missing_markets": [
-        "Over/Under 2.5",
-        "BTTS (Ambdós Marquen)"
-      ],
-      "market_reasons": [
-        "Over/Under 2.5 (absent)",
-        "BTTS (absent)"
-      ],
+      "id": "LIGUE1_aj_auxerre_toulouse_fc",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "AJ Auxerre vs Toulouse FC",
+      "home_team": "AJ Auxerre",
+      "away_team": "Toulouse FC",
+      "date": "11.12.2026 19:45",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 56.82,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
       "missing_bookmakers": [
-        "Bet365 (Over/Under 2.5 (absent), BTTS (absent))"
+        "Winamax"
       ],
-      "severity": "info",
-      "message": "Bet365 mercats secundaris no vàlids per a Burnley vs Portsmouth: Over/Under 2.5 (absent), BTTS (absent)."
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit AJ Auxerre vs Toulouse FC."
     },
     {
-      "id": "CHAMPIONSHIP_middlesbrough_charltonathletic",
-      "competition_id": "CHAMPIONSHIP",
-      "competition_name": "EFL Championship",
-      "matchup": "Middlesbrough vs Charlton Athletic",
-      "home_team": "Middlesbrough",
-      "away_team": "Charlton Athletic",
-      "date": "31.10.2026 16:00",
-      "jornada": 13,
-      "alert_type": "UNASSOCIATED_MATCH",
-      "missing_winamax": false,
-      "missing_bet365": true,
-      "is_stale": false,
-      "is_unassociated": true,
+      "id": "LIGUE1_paris_saint-germain_paris_fc",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "Paris Saint-Germain vs Paris FC",
+      "home_team": "Paris Saint-Germain",
+      "away_team": "Paris FC",
+      "date": "12.12.2026 16:15",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 57.19,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
       "missing_bookmakers": [
-        "Bet365"
+        "Winamax"
       ],
-      "message": "Quotes 1X2 no detectades a Bet365 (partit no associat) per a Middlesbrough vs Charlton Athletic."
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit Paris Saint-Germain vs Paris FC."
     },
     {
-      "id": "sec_CHAMPIONSHIP_millwall_derbycounty",
-      "competition_id": "CHAMPIONSHIP",
-      "competition_name": "EFL Championship",
-      "matchup": "Millwall vs Derby County",
-      "home_team": "Millwall",
-      "away_team": "Derby County",
-      "date": "31.10.2026 16:00",
-      "jornada": 13,
-      "alert_type": "STALE_SECONDARY_MARKET",
-      "missing_markets": [
-        "Over/Under 2.5",
-        "BTTS (Ambdós Marquen)"
-      ],
-      "market_reasons": [
-        "Over/Under 2.5 (stale)",
-        "BTTS (stale)"
-      ],
+      "id": "LIGUE1_angers_sco_rc_strasbourg",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "Angers SCO vs RC Strasbourg",
+      "home_team": "Angers SCO",
+      "away_team": "RC Strasbourg",
+      "date": "12.12.2026 19:45",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 57.6,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
       "missing_bookmakers": [
-        "Bet365 (Over/Under 2.5 (stale), BTTS (stale))"
+        "Winamax"
       ],
-      "severity": "info",
-      "message": "Bet365 mercats secundaris no vàlids per a Millwall vs Derby County: Over/Under 2.5 (stale), BTTS (stale)."
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit Angers SCO vs RC Strasbourg."
     },
     {
-      "id": "sec_CHAMPIONSHIP_swanseacity_blackburnrovers",
-      "competition_id": "CHAMPIONSHIP",
-      "competition_name": "EFL Championship",
-      "matchup": "Swansea City vs Blackburn Rovers",
-      "home_team": "Swansea City",
-      "away_team": "Blackburn Rovers",
-      "date": "31.10.2026 16:00",
-      "jornada": 13,
-      "alert_type": "STALE_SECONDARY_MARKET",
-      "missing_markets": [
-        "Over/Under 2.5",
-        "BTTS (Ambdós Marquen)"
-      ],
-      "market_reasons": [
-        "Over/Under 2.5 (stale)",
-        "BTTS (stale)"
-      ],
+      "id": "LIGUE1_stade_brestois_29_es_troyes_ac",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "Stade Brestois 29 vs ES Troyes AC",
+      "home_team": "Stade Brestois 29",
+      "away_team": "ES Troyes AC",
+      "date": "12.12.2026 19:45",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 57.98,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
       "missing_bookmakers": [
-        "Bet365 (Over/Under 2.5 (stale), BTTS (stale))"
+        "Winamax"
       ],
-      "severity": "info",
-      "message": "Bet365 mercats secundaris no vàlids per a Swansea City vs Blackburn Rovers: Over/Under 2.5 (stale), BTTS (stale)."
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit Stade Brestois 29 vs ES Troyes AC."
     },
     {
-      "id": "sec_CHAMPIONSHIP_westhamunited_westbromwichalbion",
-      "competition_id": "CHAMPIONSHIP",
-      "competition_name": "EFL Championship",
-      "matchup": "West Ham United vs West Bromwich Albion",
-      "home_team": "West Ham United",
-      "away_team": "West Bromwich Albion",
-      "date": "31.10.2026 16:00",
-      "jornada": 13,
-      "alert_type": "STALE_SECONDARY_MARKET",
-      "missing_markets": [
-        "Over/Under 2.5",
-        "BTTS (Ambdós Marquen)"
-      ],
-      "market_reasons": [
-        "Over/Under 2.5 (stale)",
-        "BTTS (stale)"
-      ],
+      "id": "LIGUE1_le_havre_ac_le_mans_fc",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "Le Havre AC vs Le Mans FC",
+      "home_team": "Le Havre AC",
+      "away_team": "Le Mans FC",
+      "date": "12.12.2026 19:45",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 58.58,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
       "missing_bookmakers": [
-        "Bet365 (Over/Under 2.5 (stale), BTTS (stale))"
+        "Winamax"
       ],
-      "severity": "info",
-      "message": "Bet365 mercats secundaris no vàlids per a West Ham United vs West Bromwich Albion: Over/Under 2.5 (stale), BTTS (stale)."
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit Le Havre AC vs Le Mans FC."
+    },
+    {
+      "id": "LIGUE1_ogc_nice_rc_lens",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "OGC Nice vs RC Lens",
+      "home_team": "OGC Nice",
+      "away_team": "RC Lens",
+      "date": "12.12.2026 19:45",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 58.89,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
+      "missing_bookmakers": [
+        "Winamax"
+      ],
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit OGC Nice vs RC Lens."
+    },
+    {
+      "id": "LIGUE1_fc_lorient_lille_osc",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "FC Lorient vs Lille OSC",
+      "home_team": "FC Lorient",
+      "away_team": "Lille OSC",
+      "date": "13.12.2026 14:00",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 59.24,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
+      "missing_bookmakers": [
+        "Winamax"
+      ],
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit FC Lorient vs Lille OSC."
+    },
+    {
+      "id": "LIGUE1_stade_rennais_as_monaco",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "Stade Rennais vs AS Monaco",
+      "home_team": "Stade Rennais",
+      "away_team": "AS Monaco",
+      "date": "13.12.2026 16:15",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 59.58,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
+      "missing_bookmakers": [
+        "Winamax"
+      ],
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit Stade Rennais vs AS Monaco."
+    },
+    {
+      "id": "LIGUE1_olympique_lyonnais_olympique_de_marseille",
+      "competition_id": "LIGUE1",
+      "competition_name": "Ligue 1",
+      "matchup": "Olympique Lyonnais vs Olympique de Marseille",
+      "home_team": "Olympique Lyonnais",
+      "away_team": "Olympique de Marseille",
+      "date": "13.12.2026 19:45",
+      "jornada": 14,
+      "alert_type": "STALE_ODDS",
+      "missing_winamax": true,
+      "is_stale": true,
+      "is_unassociated": false,
+      "winamax_lookup_status": "MATCHED_STALE",
+      "winamax_fetch_status": "FETCHED_IN_PROCESS",
+      "winamax_fetch_error": null,
+      "winamax_diagnostics": {
+        "feed": {
+          "status": "COMPLETE",
+          "received_matches": 1,
+          "expected_matches": 1,
+          "structurally_valid_matches": 1,
+          "verified_matches": 1,
+          "usable_markets": 1,
+          "verified_detailed_markets": 0,
+          "discarded_matches": 0,
+          "discard_reasons": {},
+          "verified_match_ids": [
+            "77467608"
+          ],
+          "received_valid_ratio": 1.0,
+          "expected_coverage_ratio": 1.0,
+          "expected_denominator_known": true,
+          "expected_denominator_source": "provider_tournament_count",
+          "reason": "ok",
+          "scope": {
+            "sport": "football",
+            "competition_id": "LIGUE1",
+            "category_id": "304",
+            "tournament_id": "3657"
+          },
+          "capture": {
+            "snapshot_source": "current_capture",
+            "fetch_status": "FETCHED_IN_PROCESS",
+            "fetch_error": null,
+            "http_status": 200
+          }
+        },
+        "quote_age_seconds": 60.0,
+        "payload_match_count": 858,
+        "target_tournament_id": "3657",
+        "competition_match_count": 1,
+        "raw_competition_match_count": 1,
+        "associated_match_count": 0,
+        "valid_1x2_outcomes": 0
+      },
+      "missing_bookmakers": [
+        "Winamax"
+      ],
+      "message": "Quotes 1X2 obsoletes o desactualitzades a Winamax per al partit Olympique Lyonnais vs Olympique de Marseille."
     }
   ]
 }

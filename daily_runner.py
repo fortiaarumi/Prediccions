@@ -683,21 +683,31 @@ def run_daily_autonomous_check(force: bool = False):
                 all_predicted_matches.extend(res.get("predicted_matches", []))
 
                 # Registrar noves combinades generades
+                comp_combos_generated = 0
                 if res.get("combo_bets"):
                     cb = res["combo_bets"]
                     for sc in cb.get("safe", []):
                         if sc and sc.get("legs"):
                             all_new_combos.append({"competition_id": comp, "jornada": j, "profile": sc.get("profile", "SAFE"), "odd": sc.get("combined_odd", 1.0)})
+                            comp_combos_generated += 1
                     for sm in cb.get("semi", []):
                         if sm and sm.get("legs"):
                             all_new_combos.append({"competition_id": comp, "jornada": j, "profile": sm.get("profile", "SEMI"), "odd": sm.get("combined_odd", 1.0)})
+                            comp_combos_generated += 1
                     for rc in cb.get("risky", []):
                         if rc and rc.get("legs"):
                             all_new_combos.append({"competition_id": comp, "jornada": j, "profile": rc.get("profile", "RISKY"), "odd": rc.get("combined_odd", 1.0)})
+                            comp_combos_generated += 1
 
-                # Actualitzar estat d'aquesta lliga
-                state[comp]["last_predicted_jornada"] = j
-                state[comp]["last_predicted_date"] = now.strftime("%Y-%m-%d")
+                # Actualitzar estat d'aquesta lliga NOMÉS si realment s'ha generat
+                # o ja existia almenys una combinada a SQLite. Si s'han generat 0
+                # combinades (p. ex. Winamax no disponible), mai bloquejar reintents.
+                saved_in_db = db.get_combos_for_jornada(comp, j)
+                if comp_combos_generated > 0 or (saved_in_db and any(c.get("legs") for c in saved_in_db)):
+                    state[comp]["last_predicted_jornada"] = j
+                    state[comp]["last_predicted_date"] = now.strftime("%Y-%m-%d")
+                else:
+                    print(f"   [!] {comp} J{j}: 0 combinades generades (quotes no disponibles). No es bloqueja amb ALREADY_PREDICTED per permetre reintent abans de l'inici.")
             except Exception as e:
                 print(f"   [!] Error predient {comp} J{j}: {e}")
                 prediction_errors += 1

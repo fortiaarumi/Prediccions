@@ -501,7 +501,7 @@ def _format_combo(combo: dict[str, Any], *, category: str, index: int, date_key:
     legs = []
     for leg in combo.get("legs", []):
         odd = float(leg.get("bookie_odd_winamax") or leg.get("bookie_odd") or 1.0)
-        legs.append({
+        leg_item = {
             "matchup": leg.get("matchup", ""),
             "selection_name": leg.get("name") or leg.get("selection_name", ""),
             "category": leg.get("category", ""),
@@ -515,7 +515,12 @@ def _format_combo(combo: dict[str, Any], *, category: str, index: int, date_key:
             "actual_result": "Pendent de disputar",
             "captured_at": leg.get("captured_at"),
             "source_capture_id": leg.get("source_capture_id"),
-        })
+        }
+        if leg.get("home_team_id"):
+            leg_item["home_team_id"] = leg["home_team_id"]
+        if leg.get("away_team_id"):
+            leg_item["away_team_id"] = leg["away_team_id"]
+        legs.append(leg_item)
     if not legs:
         return {}
     stake = float(combo.get("recommended_stake", 10.0))
@@ -587,16 +592,86 @@ def _day_group_has_started(predictions: dict[str, Any], date_key: str, now: date
     return False
 
 
-def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, Any], dict[str, Any]]], now: datetime, source_capture_id: str) -> dict[str, Any]:
+def _suite_has_frozen_combos(suite_obj: Any) -> bool:
+    if not isinstance(suite_obj, dict):
+        return False
+    for category in ("safe", "semi", "risky"):
+        items = suite_obj.get(category)
+        if isinstance(items, list) and any(isinstance(c, dict) and c.get("legs") for c in items):
+            return True
+    return False
+
+
+def _enrich_matches_with_detailed_winamax(
+    matches: list[dict[str, Any]],
+    scraper: Any,
+) -> list[dict[str, Any]]:
+    """Enriqueix mercats detallats (/match/{id}) només quan es generen combinades no congelades."""
+    if scraper is None or not matches:
+        return matches
+    enriched: list[dict[str, Any]] = []
+    for item in matches:
+        cloned = copy.deepcopy(item)
+        odds = cloned.get("odds_winamax") or cloned.get("odds") or {}
+        has_detailed = any(
+            isinstance(odds.get(k), dict) and bool(odds.get(k))
+            for k in ("Doble Oportunitat", "Gols", "BTTS", "Targetes", "Córners")
+        )
+        if not has_detailed:
+            home = _team(cloned.get("home_team"))
+            away = _team(cloned.get("away_team"))
+            comp_id = str(cloned.get("competition_id") or "")
+            try:
+                detailed = scraper.get_match_odds(
+                    home,
+                    away,
+                    competition_id=comp_id,
+                    match_date_time=cloned.get("date"),
+                )
+                if isinstance(detailed, dict) and detailed.get("matched") and not detailed.get("is_stale"):
+                    merged = copy.deepcopy(odds) if isinstance(odds, dict) else {}
+                    for k in ("1X2", "Doble Oportunitat", "Gols", "BTTS", "Targetes", "Córners", "url", "match_id", "market_status"):
+                        if detailed.get(k):
+                            merged[k] = copy.deepcopy(detailed[k])
+                    cloned["odds"] = merged
+                    cloned["odds_winamax"] = merged
+            except Exception:
+                pass
+        enriched.append(cloned)
+    return enriched
+
+
+def _round_earliest_date_key(data: dict[str, Any], competition_id: str, jornada: str) -> str | None:
+    matches = [
+        item for item in (data.get("predictions", {}).get(competition_id, {}).get("matches", []) or [])
+        if str(item.get("jornada")) == str(jornada)
+    ]
+    date_keys = sorted(filter(None, (_date_key(item.get("date")) for item in matches)))
+    return date_keys[0] if date_keys else None
+
+
+def _update_combo_outputs(
+    data: dict[str, Any],
+    refreshed: list[tuple[dict[str, Any], dict[str, Any]]],
+    now: datetime,
+    source_capture_id: str,
+    *,
+    frozen_daily_dates: set[str] | None = None,
+    frozen_jornadas: set[tuple[str, str]] | None = None,
+    enrich_combo_markets: bool = False,
+) -> dict[str, Any]:
     counts = {
         "daily_dates_recalculated": [], "jornades_recalculated": [],
         "daily_dates_skipped_started": [], "jornades_skipped_started": [],
+        "daily_dates_preserved_frozen": [], "jornades_preserved_frozen": [],
         "daily_dates_not_today": [],
         "daily_recommendations_generated": {},
         "jornada_recommendations_generated": {},
     }
     if not refreshed:
         return counts
+    frozen_days = set(frozen_daily_dates or ())
+    frozen_rounds = {(str(c).upper(), str(j)) for c, j in (frozen_jornadas or ())}
     today = now.astimezone(ZoneInfo("Europe/Madrid")).date().isoformat()
     engine = ComboBetEngine()
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -618,6 +693,12 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
             and _is_winamax_market(item)
             and str(item.get("source_capture_id") or "") in match_capture_ids
         ]
+        home_team = match.get("home_team")
+        away_team = match.get("away_team")
+        if isinstance(home_team, dict) and home_team.get("id"):
+            engine_match.setdefault("home_team_id", home_team["id"])
+        if isinstance(away_team, dict) and away_team.get("id"):
+            engine_match.setdefault("away_team_id", away_team["id"])
         engine_match.update({
             "matchup": f"{_team(match.get('home_team'))} vs {_team(match.get('away_team'))}",
             "odds_winamax": market_view,
@@ -637,10 +718,20 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
     daily = data.setdefault("daily_combos", {})
     daily_by_date = daily.setdefault("by_date", {})
     for date_key, matches in by_day.items():
+        if date_key in frozen_days or _suite_has_frozen_combos(daily_by_date.get(date_key)):
+            counts["daily_dates_preserved_frozen"].append(date_key)
+            continue
         if _day_group_has_started(data.get("predictions", {}), date_key, now):
             counts["daily_dates_skipped_started"].append(date_key)
             continue
-        suite = engine.generate_daily_combos_suite(matches)
+        combo_matches = matches
+        if enrich_combo_markets:
+            try:
+                from scraper.winamax_scraper import WinamaxScraper
+                combo_matches = _enrich_matches_with_detailed_winamax(matches, WinamaxScraper())
+            except Exception:
+                combo_matches = matches
+        suite = engine.generate_daily_combos_suite(combo_matches)
         record = _formatted_suite(suite, date_key=date_key)
         record["date"] = date_key
         record["formatted_date"] = daily_by_date.get(date_key, {}).get("formatted_date", date_key)
@@ -684,6 +775,15 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
         existing_comp = combos.setdefault(competition_id, {})
         if not isinstance(existing_comp, dict):
             continue
+        existing_by_j = existing_comp.get("by_jornada") if isinstance(existing_comp.get("by_jornada"), dict) else {}
+        existing_round = existing_by_j.get(jornada)
+        if (
+            (competition_id.upper(), str(jornada)) in frozen_rounds
+            or _suite_has_frozen_combos(existing_round)
+            or (str(existing_comp.get("active_jornada")) == str(jornada) and _suite_has_frozen_combos(existing_comp))
+        ):
+            counts["jornades_preserved_frozen"].append(f"{competition_id}:J{jornada}")
+            continue
         all_round_matches = [
             item for item in (data.get("predictions", {}).get(competition_id, {}).get("matches", []) or [])
             if str(item.get("jornada")) == jornada
@@ -693,7 +793,14 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
                for item in all_round_matches):
             counts["jornades_skipped_started"].append(f"{competition_id}:J{jornada}")
             continue
-        suite = _formatted_suite(engine.analyze_jornada_combos(matches), date_key=today,
+        round_combo_matches = matches
+        if enrich_combo_markets and _round_earliest_date_key(data, competition_id, jornada) == today:
+            try:
+                from scraper.winamax_scraper import WinamaxScraper
+                round_combo_matches = _enrich_matches_with_detailed_winamax(matches, WinamaxScraper())
+            except Exception:
+                round_combo_matches = matches
+        suite = _formatted_suite(engine.analyze_jornada_combos(round_combo_matches), date_key=today,
                                  competition_id=competition_id, jornada=round_id)
         suite.update({"competition_id": competition_id, "jornada": round_id,
                       "source_capture_id": source_capture_id,
@@ -708,6 +815,90 @@ def _update_combo_outputs(data: dict[str, Any], refreshed: list[tuple[dict[str, 
             existing_comp["active_jornada"] = round_id
         counts["jornades_recalculated"].append(f"{competition_id}:J{jornada}")
     return counts
+
+
+def persist_refreshed_combos_to_db(
+    proposed: dict[str, Any],
+    plan: dict[str, Any],
+    db: Any,
+    *,
+    season: str = "2026-2027",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Desa a data/laliga.db únicament les combinades noves generades pel refresc.
+
+    Mai no modifica ni sobreescriu combinades que ja estiguin congelades a SQLite,
+    ni congela combinades de jornades futures abans del dia del seu primer partit.
+    """
+    persisted = {
+        "daily_saved": 0,
+        "jornada_saved": 0,
+        "daily_skipped_frozen": [],
+        "jornada_skipped_frozen": [],
+        "jornada_skipped_future_matchday": [],
+    }
+    combo_info = plan.get("combo_recalculation") if isinstance(plan, dict) else None
+    if not isinstance(combo_info, dict) or db is None:
+        return persisted
+
+    ref_now = _parse_aware(plan.get("snapshot_as_of")) if isinstance(plan, dict) else None
+    effective_now = (now or ref_now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Madrid"))
+    today_madrid = effective_now.date().isoformat()
+
+    daily_by_date = (proposed.get("daily_combos") or {}).get("by_date") or {}
+    for date_key in combo_info.get("daily_dates_recalculated", []) or []:
+        existing_daily = db.get_daily_combos_for_date(date_key)
+        if existing_daily and any(c.get("legs") for c in existing_daily):
+            persisted["daily_skipped_frozen"].append(date_key)
+            continue
+        record = daily_by_date.get(date_key) or {}
+        for cat_key, cat_code, default_stake in (("safe", "SAFE", 25.0), ("semi", "SEMI", 10.0), ("risky", "RISKY", 5.0)):
+            for idx, combo in enumerate(record.get(cat_key) or [], 1):
+                if not isinstance(combo, dict) or not combo.get("legs"):
+                    continue
+                saved_id = db.save_daily_combo(
+                    date_str=date_key,
+                    profile=f"{cat_code}_{idx}",
+                    stake=float(combo.get("stake") or default_stake),
+                    combo_summary=combo,
+                )
+                if saved_id:
+                    persisted["daily_saved"] += 1
+
+    combos_map = proposed.get("combos") or {}
+    for round_tag in combo_info.get("jornades_recalculated", []) or []:
+        if ":J" not in str(round_tag):
+            continue
+        comp_id, j_str = str(round_tag).split(":J", 1)
+        if not j_str.isdigit():
+            continue
+        jornada_int = int(j_str)
+        existing_round = db.get_combos_for_jornada(comp_id, jornada_int)
+        if existing_round and any(c.get("legs") for c in existing_round):
+            persisted["jornada_skipped_frozen"].append(round_tag)
+            continue
+        earliest_day = _round_earliest_date_key(proposed, comp_id, j_str)
+        if earliest_day is not None and earliest_day > today_madrid:
+            persisted["jornada_skipped_future_matchday"].append(round_tag)
+            continue
+        comp_entry = combos_map.get(comp_id) or {}
+        suite = (comp_entry.get("by_jornada") or {}).get(j_str) or comp_entry
+        for cat_key, cat_code, default_stake in (("safe", "SAFE", 25.0), ("semi", "SEMI", 10.0), ("risky", "RISKY", 5.0)):
+            for idx, combo in enumerate(suite.get(cat_key) or [], 1):
+                if not isinstance(combo, dict) or not combo.get("legs"):
+                    continue
+                saved_id = db.save_combo_recommendation(
+                    competition_id=comp_id,
+                    season=season,
+                    jornada=jornada_int,
+                    profile=f"{cat_code}_{idx}",
+                    stake=float(combo.get("stake") or default_stake),
+                    combo_summary=combo,
+                )
+                if saved_id:
+                    persisted["jornada_saved"] += 1
+
+    return persisted
 
 
 def _apply_fixture(match: dict[str, Any], fixture: dict[str, Any], groups: list[dict[str, Any]],
@@ -748,6 +939,44 @@ def _apply_fixture(match: dict[str, Any], fixture: dict[str, Any], groups: list[
         "source_capture_ids": sorted({str(group.get("capture_id")) for group in groups if group.get("capture_id")}),
         "diagnostics": {"refresh": {"source_capture_id": source_capture_id, "markets_imported": len(odds["market_groups"])}},
     })
+    prior_odds = match.get("odds_winamax") or match.get("odds") or {}
+    prior_ts = _parse_aware(prior_odds.get("captured_at")) if isinstance(prior_odds, dict) else None
+    prior_detailed_fresh = (
+        isinstance(prior_odds, dict)
+        and not prior_odds.get("is_stale")
+        and str(prior_odds.get("source") or "WINAMAX").upper() == "WINAMAX"
+        and prior_ts is not None
+        and 0.0 <= (as_of - prior_ts).total_seconds() <= MAX_AGE_SECONDS
+    )
+    imported_market_types = {str(g.get("market_type") or "") for g in groups}
+    if prior_detailed_fresh:
+        if "DOUBLE_CHANCE" not in imported_market_types:
+            dc_prior = prior_odds.get("Doble Oportunitat") or prior_odds.get("double_chance")
+            if isinstance(dc_prior, dict) and dc_prior:
+                odds["double_chance"] = copy.deepcopy(dc_prior)
+                odds["Doble Oportunitat"] = copy.deepcopy(dc_prior)
+        if "GOALS_OU" not in imported_market_types:
+            gols_prior = prior_odds.get("Gols") or prior_odds.get("over_under_2_5")
+            if isinstance(gols_prior, dict) and gols_prior:
+                odds["Gols"] = copy.deepcopy(gols_prior)
+                if "Over 2.5" in gols_prior and "Under 2.5" in gols_prior:
+                    odds["over_under_2_5"] = {"Over 2.5": gols_prior["Over 2.5"], "Under 2.5": gols_prior["Under 2.5"]}
+        if "BTTS" not in imported_market_types:
+            btts_prior = prior_odds.get("BTTS") or prior_odds.get("btts")
+            if isinstance(btts_prior, dict) and btts_prior:
+                odds["btts"] = copy.deepcopy(btts_prior)
+                odds["BTTS"] = copy.deepcopy(btts_prior)
+        if "CORNERS_OU" not in imported_market_types:
+            corners_prior = prior_odds.get("Córners") or prior_odds.get("corners")
+            if isinstance(corners_prior, dict) and corners_prior:
+                odds["corners"] = copy.deepcopy(corners_prior)
+                odds["Córners"] = copy.deepcopy(corners_prior)
+        if "CARDS_OU" not in imported_market_types:
+            cards_prior = prior_odds.get("Targetes") or prior_odds.get("cards")
+            if isinstance(cards_prior, dict) and cards_prior:
+                odds["cards"] = copy.deepcopy(cards_prior)
+                odds["Targetes"] = copy.deepcopy(cards_prior)
+
     match["odds_winamax"] = odds
     match["odds"] = copy.deepcopy(odds)
     match["odds_1x2_winamax"] = copy.deepcopy(odds["1X2"])
@@ -765,12 +994,21 @@ def _apply_fixture(match: dict[str, Any], fixture: dict[str, Any], groups: list[
 
     singles, values = _single_markets(match, groups, source_capture_id)
     prior_markets = match.get("markets") if isinstance(match.get("markets"), list) else []
-    prior_values = match.get("value_bets") if isinstance(match.get("value_bets"), list) else []
+    prior_analysis = match.get("bet_analysis") if isinstance(match.get("bet_analysis"), dict) else {}
+    raw_prior_values = match.get("value_bets") if isinstance(match.get("value_bets"), list) else None
+    if not raw_prior_values and isinstance(prior_analysis.get("value_bets"), list):
+        raw_prior_values = prior_analysis.get("value_bets")
+    prior_values = raw_prior_values or []
+    preserved_winamax_values: list[dict[str, Any]] = []
+    if prior_detailed_fresh and imported_market_types == {"1X2"}:
+        preserved_winamax_values = [
+            item for item in prior_values
+            if _is_winamax_market(item) and str(item.get("category") or "").upper() != "1X2"
+        ]
     other_markets = [item for item in prior_markets if not _is_winamax_market(item)]
-    other_values = [item for item in prior_values if not _is_winamax_market(item)]
+    other_values = [item for item in prior_values if not _is_winamax_market(item)] + preserved_winamax_values
     match["markets"] = other_markets + singles
     match["value_bets"] = other_values + values
-    prior_analysis = match.get("bet_analysis") if isinstance(match.get("bet_analysis"), dict) else {}
     prior_single_markets = prior_analysis.get("single_markets") if isinstance(prior_analysis.get("single_markets"), list) else []
     match["bet_analysis"] = {
         **prior_analysis,
@@ -785,10 +1023,18 @@ def _apply_fixture(match: dict[str, Any], fixture: dict[str, Any], groups: list[
             merged_values = other_values + values
             recommendations["best_value_bet"] = max(merged_values, key=lambda item: item.get("ev_pct", -math.inf), default=None)
             recommendations["value_bets"] = copy.deepcopy(merged_values)
-    return values, odds
+    return preserved_winamax_values + values, odds
 
 
-def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: datetime | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+def prepare_refresh(
+    data: dict[str, Any],
+    snapshot: dict[str, Any],
+    *,
+    now: datetime | None = None,
+    frozen_daily_dates: set[str] | None = None,
+    frozen_jornadas: set[tuple[str, str]] | None = None,
+    enrich_combo_markets: bool = False,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Create an in-memory update and a report. The input objects are not mutated."""
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None:
@@ -938,7 +1184,12 @@ def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: date
                 and (str(item.get("competition_id") or "").upper(), _plain(item.get("matchup"))) not in update_matchups
             ]
         proposed["has_missing_odds"] = bool(proposed.get("odds_alerts"))
-        combo_counts = _update_combo_outputs(proposed, updated_matches, as_of, source_capture_id)
+        combo_counts = _update_combo_outputs(
+            proposed, updated_matches, as_of, source_capture_id,
+            frozen_daily_dates=frozen_daily_dates,
+            frozen_jornadas=frozen_jornadas,
+            enrich_combo_markets=enrich_combo_markets,
+        )
         proposed["quote_refresh"] = {
             "source_capture_id": source_capture_id,
             "bookmaker": "WINAMAX",
@@ -950,6 +1201,7 @@ def prepare_refresh(data: dict[str, Any], snapshot: dict[str, Any], *, now: date
         combo_counts = {
             "daily_dates_recalculated": [], "jornades_recalculated": [],
             "daily_dates_skipped_started": [], "jornades_skipped_started": [],
+            "daily_dates_preserved_frozen": [], "jornades_preserved_frozen": [],
             "daily_dates_not_today": [], "daily_recommendations_generated": {},
             "jornada_recommendations_generated": {},
         }

@@ -16,8 +16,44 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from adapters.persistent_quote_store import LocalWinamaxQuoteStore
-from adapters.quote_refresh import _kickoff, atomic_write_json, file_sha256, prepare_refresh
+from adapters.quote_refresh import (
+    _kickoff,
+    atomic_write_json,
+    file_sha256,
+    persist_refreshed_combos_to_db,
+    prepare_refresh,
+)
 from scripts.build_surebet_quote_snapshot import build_snapshot
+
+
+def _load_frozen_combos_from_db(db_path: Path | None) -> tuple[set[str], set[tuple[str, str]]]:
+    """Consulta de forma segura quines dates diàries i jornades ja tenen combinades congelades a laliga.db."""
+    frozen_days: set[str] = set()
+    frozen_rounds: set[tuple[str, str]] = set()
+    if db_path is None or not db_path.exists():
+        return frozen_days, frozen_rounds
+    try:
+        uri = db_path.resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=10.0)) as conn:
+            conn.execute("PRAGMA query_only=ON")
+            rows = conn.execute(
+                """
+                SELECT DISTINCT r.id, r.competition_id, r.jornada
+                FROM combo_recommendations r
+                INNER JOIN combo_legs l ON l.combo_id = r.id
+                """
+            ).fetchall()
+        for combo_id, comp_id, jornada in rows:
+            comp = str(comp_id or "").upper()
+            if comp == "DAILY":
+                parts = str(combo_id or "").split("_")
+                if len(parts) >= 3 and len(parts[2]) == 10:
+                    frozen_days.add(parts[2])
+            elif comp and jornada is not None:
+                frozen_rounds.add((comp, str(jornada)))
+    except Exception:
+        pass
+    return frozen_days, frozen_rounds
 
 
 DEFAULT_SUREBET_DB = Path(os.environ.get(
@@ -129,8 +165,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--surebet-db", type=Path, default=DEFAULT_SUREBET_DB)
     parser.add_argument("--target-data", type=Path, default=Path("web/data/data.json"))
+    parser.add_argument("--laliga-db", type=Path, default=Path("data/laliga.db"), help="PreddicionsLliga SQLite DB per persistir i preservar combinades congelades")
     parser.add_argument("--store", type=Path, default=None, help="Local SQLite store (default: data/winamax_quote_store.sqlite3)")
     parser.add_argument("--report", type=Path, help="Optional JSON report path")
+    parser.add_argument("--enrich-combo-markets", action="store_true", help="Enriqueix mercats detallats de Winamax només quan cal generar combinades encara no congelades")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="Plan only; this is the default")
     mode.add_argument("--persist-local", action="store_true", help="Persist locally and atomically export target-data")
@@ -138,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
 
     root = Path(__file__).resolve().parents[1]
     target = args.target_data if args.target_data.is_absolute() else root / args.target_data
+    laliga_db_path = args.laliga_db if args.laliga_db.is_absolute() else root / args.laliga_db
     store_path = args.store if args.store and args.store.is_absolute() else (root / args.store if args.store else None)
     if not target.exists():
         print(json.dumps({"error": "target_data_not_found", "path": str(target)}, ensure_ascii=False), file=sys.stderr)
@@ -146,8 +185,14 @@ def main(argv: list[str] | None = None) -> int:
         run = latest_successful_run(args.surebet_db)
         data = json.loads(target.read_text(encoding="utf-8"))
         now = datetime.now(timezone.utc)
+        frozen_daily_dates, frozen_jornadas = _load_frozen_combos_from_db(laliga_db_path)
         snapshot = build_snapshot(args.surebet_db, int(run["id"]), data, as_of=now)
-        proposed, plan = prepare_refresh(data, snapshot, now=now)
+        proposed, plan = prepare_refresh(
+            data, snapshot, now=now,
+            frozen_daily_dates=frozen_daily_dates,
+            frozen_jornadas=frozen_jornadas,
+            enrich_combo_markets=args.enrich_combo_markets and not args.persist_local,
+        )
         expected_digest = file_sha256(target)
         result = summarize(snapshot, proposed, plan)
         if args.persist_local:
@@ -159,11 +204,22 @@ def main(argv: list[str] | None = None) -> int:
             store = LocalWinamaxQuoteStore(path=store_path, target_data=target)
             persist_result = store.persist_snapshot(snapshot, data, now=now)
             effective = store.effective_snapshot(data, now=now)
-            proposed, effective_plan = prepare_refresh(data, effective, now=now)
+            proposed, effective_plan = prepare_refresh(
+                data, effective, now=now,
+                frozen_daily_dates=frozen_daily_dates,
+                frozen_jornadas=frozen_jornadas,
+                enrich_combo_markets=args.enrich_combo_markets,
+            )
             result["effective_source_capture_ids"] = effective.get("source_capture_ids", [])
             result["persistence"] = persist_result
             result["effective_plan"] = summarize(effective, proposed, effective_plan)
             if effective_plan.get("updated_matches"):
+                if laliga_db_path.exists():
+                    from database.db_manager import DatabaseManager
+                    db_mgr = DatabaseManager(db_path=str(laliga_db_path))
+                    result["db_combos_persisted"] = persist_refreshed_combos_to_db(
+                        proposed, effective_plan, db_mgr, now=now
+                    )
                 atomic_write_json(target, proposed, expected_digest)
                 digest = file_sha256(target)
                 store.mark_exported(

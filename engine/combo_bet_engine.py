@@ -31,6 +31,17 @@ INTERVAL_SAFE: Tuple[float, float] = (2.00, 3.00)
 INTERVAL_SEMI: Tuple[float, float] = (9.00, 11.00)
 INTERVAL_RISKY: Tuple[float, float] = (29.00, 31.00)
 
+# Paràmetres calibrats de diversificació multiplicativa sobre P_model(C):
+# S(C) = P_model(C) * prod_{leg in C} w(leg), escala-invariant per a SAFE/SEMI/RISKY.
+MAX_SELECTION_USAGE_DEFAULT: int = 2
+DAILY_RELAXED_MATCH_THRESHOLD: int = 5
+SAME_CATEGORY_REPEAT_FACTOR: float = 0.92     # Requereix >= +8.7% guany relatiu per repetir a #2 vs #1
+CROSS_CATEGORY_REPEAT_FACTOR: float = 0.96    # Requereix >= +4.2% guany relatiu per repetir entre categories (us=1)
+CAP_EXCEEDED_REPEAT_FACTOR: float = 0.72      # Requereix >= +38.9% guany relatiu (caiguda >28% alternativa) per superar topall de 2
+DAILY_RELAXED_SAME_CATEGORY_FACTOR: float = 0.97   # Mode diari <=5 partits: llindar suau (~3.1%) dins la mateixa categoria
+DAILY_RELAXED_CROSS_CATEGORY_FACTOR: float = 0.99  # Mode diari <=5 partits: gairebé sense penalització entre categories
+DAILY_RELAXED_CAP_EXCEEDED_FACTOR: float = 1.00    # Mode diari <=5 partits: permís explícit per repetir seleccions
+
 CANONICAL_TEAM_ALIASES: Dict[str, str] = {
     # LaLiga EA Sports
     "atletico de madrid": "ATM", "atletico madrid": "ATM", "atletico": "ATM", "atleti": "ATM", "atm": "ATM",
@@ -684,7 +695,9 @@ class ComboBetEngine:
             if not bet_analysis and raw_pred:
                 bet_analysis = raw_pred.get("bet_analysis", {})
 
-            single_markets = p.get("markets") or bet_analysis.get("single_markets") or p.get("value_bets", [])
+            prepared_markets = p.get("markets") or bet_analysis.get("single_markets") or []
+            fallback_value_bets = p.get("value_bets") or []
+            single_markets = prepared_markets
 
             feed = p.get("odds_winamax") or odds_info
             # Explicit source failures invalidate even flattened prices copied earlier.
@@ -700,9 +713,8 @@ class ComboBetEngine:
             valid_markets = []
             seen_leg_names = set()
 
-            # A) Aprofitar mercats ja preparats si existeixen
-            if single_markets:
-                for m in single_markets:
+            def _ingest_prepared_list(items: List[Dict[str, Any]]) -> None:
+                for m in items:
                     winamax_odd = m.get("bookie_odd_winamax")
                     try:
                         odd = float(winamax_odd if winamax_odd is not None else m.get("bookie_odd") or 0)
@@ -740,10 +752,14 @@ class ComboBetEngine:
                     item["is_verified"] = True
                     valid_markets.append(item)
 
+            # A) Aprofitar mercats complets ja preparats si existeixen (MAI substituir-los per value_bets parcials)
+            if single_markets:
+                _ingest_prepared_list(single_markets)
+
             if diagnostics is not None:
                 diagnostics["discarded_prepared"] += len(single_markets) - len(valid_markets)
 
-            # B) Si no tenia single_markets preparats, extreure directament de les quotes oficials del partit
+            # B) Si no tenia single_markets preparats, extreure directament totes les quotes oficials Winamax del partit
             if not valid_markets:
                 generic_odds_source = str(p.get("odds_source") or p.get("bookie") or p.get("provenance") or "").upper()
                 generic_odds_are_winamax = "WINAMAX" in generic_odds_source
@@ -772,16 +788,29 @@ class ComboBetEngine:
                 if o_dc.get("12") and float(o_dc["12"]) > 1.01 and (p1 + p2) > 0:
                     valid_markets.append({"name": f"12 - {h_name} o {a_name}", "category": "Doble Oportunitat", "bookie_odd": float(o_dc["12"]), "model_prob": round(p1 + p2, 1), "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
-                # Gols Over / Under 2.5
-                o_ou = p.get("odds_ou25_winamax") or w_odds.get("over_under_2_5") or (w_odds.get("goals") or {}) or (p.get("odds_ou25") if generic_odds_are_winamax else {}) or {}
-                p_o25 = float(p.get("prob_over_25") or (raw_pred.get("goals", {}).get("over_under", {}).get("over_2_5") or 0.0))
-                p_u25 = float(p.get("prob_under_25") or (raw_pred.get("goals", {}).get("over_under", {}).get("under_2_5") or 0.0))
-                o25_odd = o_ou.get("over") or o_ou.get("Over 2.5")
-                u25_odd = o_ou.get("under") or o_ou.get("Under 2.5")
+                # Gols Over / Under (1.5, 2.5, 3.5)
+                o_goals = w_odds.get("goals") or {}
+                o_ou = p.get("odds_ou25_winamax") or w_odds.get("over_under_2_5") or o_goals or (p.get("odds_ou25") if generic_odds_are_winamax else {}) or {}
+                ou_probs = goals_pred.get("over_under", {})
+                p_o25 = float(p.get("prob_over_25") or ou_probs.get("over_2_5") or 0.0)
+                p_u25 = float(p.get("prob_under_25") or ou_probs.get("under_2_5") or 0.0)
+                o25_odd = o_ou.get("over") or o_ou.get("Over 2.5") or o_goals.get("Over 2.5")
+                u25_odd = o_ou.get("under") or o_ou.get("Under 2.5") or o_goals.get("Under 2.5")
                 if o25_odd and float(o25_odd) > 1.01 and p_o25 > 0:
                     valid_markets.append({"name": "Més de 2.5 Gols (Over 2.5)", "category": "Gols", "bookie_odd": float(o25_odd), "model_prob": p_o25, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
                 if u25_odd and float(u25_odd) > 1.01 and p_u25 > 0:
                     valid_markets.append({"name": "Menys de 2.5 Gols (Under 2.5)", "category": "Gols", "bookie_odd": float(u25_odd), "model_prob": p_u25, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
+
+                p_o15 = float(ou_probs.get("over_1_5") or 0.0)
+                if o_goals.get("Over 1.5") and float(o_goals["Over 1.5"]) > 1.01 and p_o15 > 0:
+                    valid_markets.append({"name": "Més d'1.5 Gols (Over 1.5)", "category": "Gols", "bookie_odd": float(o_goals["Over 1.5"]), "model_prob": p_o15, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
+                if o_goals.get("Under 1.5") and float(o_goals["Under 1.5"]) > 1.01 and 0 < p_o15 < 100:
+                    valid_markets.append({"name": "Menys d'1.5 Gols (Under 1.5)", "category": "Gols", "bookie_odd": float(o_goals["Under 1.5"]), "model_prob": round(100.0 - p_o15, 1), "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
+                p_o35 = float(ou_probs.get("over_3_5") or 0.0)
+                if o_goals.get("Over 3.5") and float(o_goals["Over 3.5"]) > 1.01 and p_o35 > 0:
+                    valid_markets.append({"name": "Més de 3.5 Gols (Over 3.5)", "category": "Gols", "bookie_odd": float(o_goals["Over 3.5"]), "model_prob": p_o35, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
+                if o_goals.get("Under 3.5") and float(o_goals["Under 3.5"]) > 1.01 and 0 < p_o35 < 100:
+                    valid_markets.append({"name": "Menys de 3.5 Gols (Under 3.5)", "category": "Gols", "bookie_odd": float(o_goals["Under 3.5"]), "model_prob": round(100.0 - p_o35, 1), "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
 
                 # BTTS
                 o_btts = p.get("odds_btts_winamax") or w_odds.get("btts") or (p.get("odds_btts") if generic_odds_are_winamax else {}) or {}
@@ -793,6 +822,32 @@ class ComboBetEngine:
                     valid_markets.append({"name": "Ambdós Equips Marquen (BTTS Sí)", "category": "BTTS", "bookie_odd": float(b_y_odd), "model_prob": p_by, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
                 if b_n_odd and float(b_n_odd) > 1.01 and p_bn > 0:
                     valid_markets.append({"name": "Ambdós Equips Marquen (BTTS No)", "category": "BTTS", "bookie_odd": float(b_n_odd), "model_prob": p_bn, "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
+
+                # Córners (.5) si hi ha quotes i mitjana esperada
+                o_corners = p.get("odds_corners_winamax") or w_odds.get("corners") or {}
+                lambda_corn = p.get("corners_total") or (raw_pred.get("corners") or {}).get("expected_total_corners")
+                if o_corners and lambda_corn and float(lambda_corn) > 0:
+                    from engine.value_bet_engine import ValueBetEngine
+                    for c_key, c_odd in o_corners.items():
+                        try:
+                            c_odd_f = float(c_odd)
+                        except (TypeError, ValueError):
+                            continue
+                        if not math.isfinite(c_odd_f) or c_odd_f <= 1.01:
+                            continue
+                        parsed_c = ValueBetEngine.classify_corner_market(c_key, available_keys=o_corners.keys())
+                        if parsed_c["market_type"] not in ("OVER", "UNDER") or parsed_c["market_format"] != "HALF_BALL_2WAY":
+                            continue
+                        c_probs = ValueBetEngine.calculate_corner_probabilities(
+                            parsed_c["market_type"], parsed_c["threshold"], float(lambda_corn), market_format="HALF_BALL_2WAY"
+                        )
+                        if c_probs and c_probs["p_win"] > 0:
+                            c_label = f"{'Menys' if parsed_c['market_type'] == 'UNDER' else 'Més'} de {parsed_c['threshold']} Córners"
+                            valid_markets.append({"name": c_label, "category": "Córners", "bookie_odd": c_odd_f, "model_prob": round(c_probs["p_win"] * 100.0, 1), "bookie": "Winamax", "provenance": "WINAMAX", "is_verified": True, "matchup": matchup, "competition_id": comp_id, "date": date_str, "url": match_url, "match_id": match_id})
+
+                # Fallback final a value_bets només si no hi havia quotes estructurades al partit
+                if not valid_markets and fallback_value_bets:
+                    _ingest_prepared_list(fallback_value_bets)
 
             if diagnostics is not None and not valid_markets:
                 diagnostics["excluded_matches"].append(
@@ -821,6 +876,258 @@ class ComboBetEngine:
         mms = self._extract_all_match_markets([match])
         return mms[0]["markets"] if mms else []
 
+    @staticmethod
+    def _compute_leg_weight(
+        leg_key: str,
+        global_counts: Optional[Dict[str, int]] = None,
+        same_category_first_legs: Optional[Set[str]] = None,
+        *,
+        max_usage: int = MAX_SELECTION_USAGE_DEFAULT,
+        relaxed_daily: bool = False,
+    ) -> float:
+        """
+        Retorna el factor multiplicatiu w(leg) in (0, 1] per a la funció objectiu:
+            S(C) = P_model(C) * prod_{leg in C} w(leg)
+        - Mode estàndard (jornada o diari amb >5 partits):
+          * us == 0: 1.00
+          * mateixa categoria (#2 vs #1): 0.92 (~8.7% guany relatiu mínim per repetir)
+          * altra categoria dins topall (us == 1 < max_usage): 0.96 (~4.2% guany relatiu mínim)
+          * superant topall de max_usage (us >= 2): 0.72^(us - max_usage + 1) (només s'autoritza
+            si l'alternativa desploma la probabilitat >28%, aplicant el principi rector).
+        - Mode diari relaxat (<=5 partits):
+          * permís explícit per repetir entre categories (0.99 / 1.00) i llindar molt suau (0.97)
+            dins la mateixa categoria per maximitzar probabilitat sense penalització artificial.
+        """
+        counts = global_counts or {}
+        usage = int(counts.get(leg_key, 0))
+        in_same_first = bool(same_category_first_legs and leg_key in same_category_first_legs)
+
+        if relaxed_daily:
+            if in_same_first:
+                return DAILY_RELAXED_SAME_CATEGORY_FACTOR
+            if usage >= max_usage:
+                return DAILY_RELAXED_CAP_EXCEEDED_FACTOR
+            if usage > 0:
+                return DAILY_RELAXED_CROSS_CATEGORY_FACTOR
+            return 1.0
+
+        if usage >= max_usage:
+            excess = usage - max_usage + 1
+            weight = CAP_EXCEEDED_REPEAT_FACTOR ** excess
+            if in_same_first:
+                weight *= SAME_CATEGORY_REPEAT_FACTOR
+            return weight
+        if in_same_first:
+            return SAME_CATEGORY_REPEAT_FACTOR
+        if usage > 0:
+            return CROSS_CATEGORY_REPEAT_FACTOR
+        return 1.0
+
+    def _find_top_combos_exact(
+        self,
+        cleaned_matches: List[Dict[str, Any]],
+        q_min: float,
+        q_max: float,
+        min_legs: int,
+        max_legs: int,
+        *,
+        top_n: int = 1,
+        forbidden_sigs: Optional[Set[frozenset]] = None,
+        leg_weights: Optional[Dict[str, float]] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Cerca exhaustiva exacta dels `top_n` candidats que maximitzen:
+            S(C) = prod_{leg in C} (p_leg * w(leg))
+        subjecte a q_min <= round(prod(odd_leg), 2) <= q_max i <=1 selecció per partit.
+        Utilitza poda exacta per quota i cota superior d'score tant per k<=3 com
+        en meet-in-the-middle (k>=4), preservant optimalitat global certificada.
+        """
+        forbidden_sigs = forbidden_sigs or set()
+        weights = leg_weights or {}
+        q_upper_tol = q_max + 0.005 + 1e-12
+        q_lower_tol = q_min - 0.005 - 1e-12
+
+        weighted_matches = []
+        for mc in cleaned_matches:
+            w_mkts = []
+            for m in mc["markets"]:
+                w = float(weights.get(m["leg_key"], 1.0))
+                eff = m["p_dec"] * w
+                w_mkts.append((eff, m["p_dec"], m["odd"], m))
+            w_mkts.sort(key=lambda x: (-x[0], -x[1], x[3]["leg_key"]))
+            weighted_matches.append({
+                "markets": w_mkts,
+                "min_odd": mc["min_odd"],
+                "max_odd": mc["max_odd"],
+                "max_eff": w_mkts[0][0],
+            })
+
+        weighted_matches.sort(key=lambda x: x["max_eff"], reverse=True)
+        top_candidates: List[Dict[str, Any]] = []
+
+        def current_threshold() -> float:
+            if len(top_candidates) < top_n:
+                return -1.0
+            return top_candidates[-1]["score"]
+
+        def consider_candidate(candidate: Dict[str, Any]) -> None:
+            if candidate["sig"] in forbidden_sigs:
+                return
+            if any(existing["sig"] == candidate["sig"] for existing in top_candidates):
+                return
+            top_candidates.append(candidate)
+            top_candidates.sort(key=lambda item: (-item["score"], -item["p_dec"], tuple(sorted(item["sig"]))))
+            del top_candidates[top_n:]
+
+        def build_half_states(
+            match_slice: Tuple[Dict[str, Any], ...],
+            other_min_q: float,
+            other_max_q: float,
+            other_max_eff: float,
+        ) -> List[Tuple[float, float, float, Tuple[Dict[str, Any], ...]]]:
+            n = len(match_slice)
+            rem_min_q = [1.0] * (n + 1)
+            rem_max_q = [1.0] * (n + 1)
+            rem_max_eff = [1.0] * (n + 1)
+            for i in range(n - 1, -1, -1):
+                rem_min_q[i] = rem_min_q[i + 1] * match_slice[i]["min_odd"]
+                rem_max_q[i] = rem_max_q[i + 1] * match_slice[i]["max_odd"]
+                rem_max_eff[i] = rem_max_eff[i + 1] * match_slice[i]["max_eff"]
+
+            states: List[Tuple[float, float, float, Tuple[Dict[str, Any], ...]]] = []
+            chosen: List[Optional[Dict[str, Any]]] = [None] * n
+
+            def dfs(idx: int, q_acc: float, p_acc: float, eff_acc: float) -> None:
+                thresh = current_threshold()
+                if thresh > 0 and eff_acc * rem_max_eff[idx] * other_max_eff + 1e-15 < thresh:
+                    return
+                if q_acc * rem_min_q[idx] * other_min_q > q_upper_tol:
+                    return
+                if q_acc * rem_max_q[idx] * other_max_q < q_lower_tol:
+                    return
+                if idx == n:
+                    states.append((q_acc, eff_acc, p_acc, tuple(chosen)))  # type: ignore[arg-type]
+                    return
+                for eff, p_dec, odd, leg in match_slice[idx]["markets"]:
+                    chosen[idx] = leg
+                    dfs(idx + 1, q_acc * odd, p_acc * p_dec, eff_acc * eff)
+
+            dfs(0, 1.0, 1.0, 1.0)
+            return states
+
+        for k in range(min_legs, max_legs + 1):
+            for match_combo in itertools.combinations(weighted_matches, k):
+                combo_min_q = 1.0
+                combo_max_q = 1.0
+                combo_max_eff = 1.0
+                for mc in match_combo:
+                    combo_min_q *= mc["min_odd"]
+                    combo_max_q *= mc["max_odd"]
+                    combo_max_eff *= mc["max_eff"]
+
+                if round(combo_max_q, 2) < q_min or round(combo_min_q, 2) > q_max:
+                    continue
+
+                thresh = current_threshold()
+                if thresh > 0 and combo_max_eff + 1e-15 < thresh:
+                    continue
+
+                if k <= 3:
+                    # Exploració directa amb poda exacta per prefix
+                    chosen_direct: List[Optional[Dict[str, Any]]] = [None] * k
+                    rem_min_q = [1.0] * (k + 1)
+                    rem_max_q = [1.0] * (k + 1)
+                    rem_max_eff = [1.0] * (k + 1)
+                    for i in range(k - 1, -1, -1):
+                        rem_min_q[i] = rem_min_q[i + 1] * match_combo[i]["min_odd"]
+                        rem_max_q[i] = rem_max_q[i + 1] * match_combo[i]["max_odd"]
+                        rem_max_eff[i] = rem_max_eff[i + 1] * match_combo[i]["max_eff"]
+
+                    def dfs_direct(idx: int, q_acc: float, p_acc: float, eff_acc: float) -> None:
+                        cur_t = current_threshold()
+                        if cur_t > 0 and eff_acc * rem_max_eff[idx] + 1e-15 < cur_t:
+                            return
+                        if q_acc * rem_min_q[idx] > q_upper_tol:
+                            return
+                        if q_acc * rem_max_q[idx] < q_lower_tol:
+                            return
+                        if idx == k:
+                            tot_odd = round(q_acc, 2)
+                            if q_min <= tot_odd <= q_max:
+                                choice_list = list(chosen_direct)  # type: ignore[arg-type]
+                                if not self.is_valid_combo_legs(choice_list):
+                                    return
+                                sig = frozenset(l["leg_key"] for l in choice_list)
+                                consider_candidate({
+                                    "legs": choice_list,
+                                    "combined_odd": tot_odd,
+                                    "p_dec": p_acc,
+                                    "score": eff_acc,
+                                    "sig": sig,
+                                })
+                            return
+                        for eff, p_dec, odd, leg in match_combo[idx]["markets"]:
+                            chosen_direct[idx] = leg
+                            dfs_direct(idx + 1, q_acc * odd, p_acc * p_dec, eff_acc * eff)
+
+                    dfs_direct(0, 1.0, 1.0, 1.0)
+                else:
+                    mid = k // 2
+                    left_matches = match_combo[:mid]
+                    right_matches = match_combo[mid:]
+
+                    left_min_q = math.prod(mc["min_odd"] for mc in left_matches)
+                    left_max_q = math.prod(mc["max_odd"] for mc in left_matches)
+                    left_max_eff = math.prod(mc["max_eff"] for mc in left_matches)
+                    right_min_q = math.prod(mc["min_odd"] for mc in right_matches)
+                    right_max_q = math.prod(mc["max_odd"] for mc in right_matches)
+                    right_max_eff = math.prod(mc["max_eff"] for mc in right_matches)
+
+                    right_states = build_half_states(right_matches, left_min_q, left_max_q, left_max_eff)
+                    if not right_states:
+                        continue
+                    right_states.sort(key=lambda x: x[0])
+                    right_qs = [x[0] for x in right_states]
+                    max_right_eff = max(x[1] for x in right_states)
+
+                    left_states = build_half_states(left_matches, right_min_q, right_max_q, max_right_eff)
+                    if not left_states:
+                        continue
+                    left_states.sort(key=lambda x: -x[1])
+
+                    for q_l, eff_l, p_l, left_choice in left_states:
+                        cur_t = current_threshold()
+                        if cur_t > 0 and eff_l * max_right_eff + 1e-15 < cur_t:
+                            break
+
+                        target_min_qr = q_lower_tol / q_l
+                        target_max_qr = q_upper_tol / q_l
+
+                        idx_start = bisect.bisect_left(right_qs, target_min_qr)
+                        idx_end = bisect.bisect_right(right_qs, target_max_qr)
+
+                        for idx in range(idx_start, idx_end):
+                            q_r, eff_r, p_r, right_choice = right_states[idx]
+                            score_comb = eff_l * eff_r
+                            cur_t = current_threshold()
+                            if cur_t > 0 and score_comb + 1e-15 < cur_t:
+                                continue
+                            tot_odd = round(q_l * q_r, 2)
+                            if q_min <= tot_odd <= q_max:
+                                legs = list(left_choice) + list(right_choice)
+                                if not self.is_valid_combo_legs(legs):
+                                    continue
+                                sig = frozenset(l["leg_key"] for l in legs)
+                                consider_candidate({
+                                    "legs": legs,
+                                    "combined_odd": tot_odd,
+                                    "p_dec": p_l * p_r,
+                                    "score": score_comb,
+                                    "sig": sig,
+                                })
+
+        return top_candidates
+
     def find_optimal_category_pair(
         self,
         match_markets: List[Dict[str, Any]],
@@ -834,20 +1141,23 @@ class ComboBetEngine:
         max_legs: Optional[int] = None,
         is_multi: bool = False,
         require_positive_ev: bool = False,
-        forbidden_exact: Optional[Set[str]] = None
+        forbidden_exact: Optional[Set[str]] = None,
+        global_counts: Optional[Dict[str, int]] = None,
+        max_usage: int = MAX_SELECTION_USAGE_DEFAULT,
+        diversify: bool = False,
+        relaxed_daily: bool = False,
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
         Cerca de la màxima probabilitat conjunta dins del conjunt de candidats.
 
         Compara exhaustivament totes les combinacions de fins a max_legs partits
-        i mercats candidats. Si max_legs és None, el límit es dedueix del producte
-        de les quotes mínimes; la independència s'assumeix entre partits diferents.
-
-        Troba:
-        Retorna les dues millors signatures diferents per P_model(C), sense
-        ponderar EV, ROI, benefici potencial ni diversitat de lligues.
+        i mercats candidats. Si `diversify=True` o es passa `global_counts`,
+        aplica la funció objectiu multiplicativa de diversificació calibrada
+        sobre P_model(C) per evitar repeticions per guanys marginals mentre
+        preserva el principi rector de no desplomar la probabilitat conjunta.
         """
         forbidden_exact = forbidden_exact or set()
+        use_diversification = bool(diversify or global_counts is not None)
 
         # 1. Preparar els partits i les seves seleccions candidates
         cleaned_matches = []
@@ -885,8 +1195,6 @@ class ComboBetEngine:
                 valid_mkts.append(item)
 
             if valid_mkts:
-                # No descartem cap mercat per Pareto: una quota més alta pot fer
-                # inviable la quota final, encara que la seva probabilitat sigui major.
                 valid_mkts.sort(key=lambda x: x["p_dec"], reverse=True)
                 cleaned_matches.append({
                     "match": mm,
@@ -901,7 +1209,6 @@ class ComboBetEngine:
 
         num_matches = len(cleaned_matches)
         if num_matches < min_legs:
-            # No hi ha prou opcions vàlides
             empty_1 = self.calculate_combo_summary([], profile_p1)
             empty_2 = self.calculate_combo_summary([], profile_p2)
             empty_1["category_code"] = cat_code
@@ -931,129 +1238,52 @@ class ComboBetEngine:
                 empty["recommended_stake"] = recommended_stake
             return empty_1, empty_2
 
-        # Ordenem per prioritzar les alternatives més probables en la cerca.
-        cleaned_matches.sort(key=lambda x: x["max_prob"], reverse=True)
-        top_candidates: List[Dict[str, Any]] = []
+        all_leg_keys = {m["leg_key"] for mc in cleaned_matches for m in mc["markets"]}
 
-        def consider_candidate(candidate: Dict[str, Any]) -> None:
-            if any(existing["sig"] == candidate["sig"] for existing in top_candidates):
-                return
-            top_candidates.append(candidate)
-            top_candidates.sort(key=lambda item: (-item["p_dec"], tuple(sorted(item["sig"]))))
-            del top_candidates[2:]
+        if not use_diversification:
+            top_candidates = self._find_top_combos_exact(
+                cleaned_matches, q_min, q_max, min_legs, max_legs, top_n=2
+            )
+            best_c1 = top_candidates[0] if top_candidates else None
+            best_c2 = top_candidates[1] if len(top_candidates) > 1 else None
+        else:
+            base_counts = dict(global_counts or {})
+            weights_1 = {
+                lk: self._compute_leg_weight(
+                    lk, base_counts, None, max_usage=max_usage, relaxed_daily=relaxed_daily
+                )
+                for lk in all_leg_keys
+            }
+            first_list = self._find_top_combos_exact(
+                cleaned_matches, q_min, q_max, min_legs, max_legs,
+                top_n=1, leg_weights=weights_1,
+            )
+            best_c1 = first_list[0] if first_list else None
+            best_c2 = None
+            if best_c1 is not None:
+                after_first_counts = dict(base_counts)
+                first_keys = set(best_c1["sig"])
+                for lk in first_keys:
+                    after_first_counts[lk] = after_first_counts.get(lk, 0) + 1
+                weights_2 = {
+                    lk: self._compute_leg_weight(
+                        lk, after_first_counts, first_keys,
+                        max_usage=max_usage, relaxed_daily=relaxed_daily,
+                    )
+                    for lk in all_leg_keys
+                }
+                second_list = self._find_top_combos_exact(
+                    cleaned_matches, q_min, q_max, min_legs, max_legs,
+                    top_n=1, forbidden_sigs={best_c1["sig"]}, leg_weights=weights_2,
+                )
+                best_c2 = second_list[0] if second_list else None
 
-        # 3. Exploració per nombre de partits k
-        actual_max_legs = max_legs
-        for k in range(min_legs, actual_max_legs + 1):
-            for match_combo in itertools.combinations(cleaned_matches, k):
-                # Poda de quota per a aquest subconjunt de k partits
-                combo_min_q = 1.0
-                combo_max_q = 1.0
-                combo_max_p = 1.0
-                for mc in match_combo:
-                    combo_min_q *= mc["min_odd"]
-                    combo_max_q *= mc["max_odd"]
-                    combo_max_p *= mc["max_prob"]
+        # Garantir ordre #1 >= #2 en probabilitat real del model
+        chosen_pair = [c for c in (best_c1, best_c2) if c is not None]
+        chosen_pair.sort(key=lambda item: (-item["p_dec"], tuple(sorted(item["sig"]))))
 
-                if round(combo_max_q, 2) < q_min or round(combo_min_q, 2) > q_max:
-                    continue
-
-                threshold = top_candidates[1]["p_dec"] if len(top_candidates) > 1 else -1.0
-                if threshold > 0 and combo_max_p + 1e-15 < threshold:
-                    continue
-
-                # k petit (2 o 3): producte directe.
-                # k >= 4: meet-in-the-middle sense truncar estats candidats.
-                if k <= 3:
-                    cand_lists = [mc["markets"] for mc in match_combo]
-                    for choice in itertools.product(*cand_lists):
-                        q_prod = 1.0
-                        p_prod = 1.0
-                        for leg in choice:
-                            q_prod *= leg["odd"]
-                            p_prod *= leg["p_dec"]
-
-                        tot_odd = round(q_prod, 2)
-                        if q_min <= tot_odd <= q_max:
-                            choice_list = list(choice)
-                            if not self.is_valid_combo_legs(choice_list):
-                                continue
-
-                            sig = frozenset(l["leg_key"] for l in choice_list)
-                            cand = {
-                                "legs": choice_list,
-                                "combined_odd": tot_odd,
-                                "p_dec": p_prod,
-                                "sig": sig
-                            }
-
-                            # Desempat determinista que NO depèn de criteris econòmics
-                            tie_breaker = tuple(sorted(sig))
-
-                            consider_candidate(cand)
-                else:
-                    mid = k // 2
-                    left_matches = match_combo[:mid]
-                    right_matches = match_combo[mid:]
-
-                    left_lists = [mc["markets"] for mc in left_matches]
-                    right_lists = [mc["markets"] for mc in right_matches]
-
-                    right_states = []
-                    for choice in itertools.product(*right_lists):
-                        q_r = 1.0
-                        p_r = 1.0
-                        for leg in choice:
-                            q_r *= leg["odd"]
-                            p_r *= leg["p_dec"]
-                        right_states.append((q_r, p_r, choice))
-
-                    right_states.sort(key=lambda x: x[0])
-                    right_qs = [x[0] for x in right_states]
-
-                    for left_choice in itertools.product(*left_lists):
-                        q_l = 1.0
-                        p_l = 1.0
-                        for leg in left_choice:
-                            q_l *= leg["odd"]
-                            p_l *= leg["p_dec"]
-
-                        thresh = top_candidates[1]["p_dec"] if len(top_candidates) > 1 else -1.0
-                        if thresh > 0 and p_l + 1e-15 < thresh:
-                            continue
-
-                        # Una tolerància només amplia la finestra d'índexs; la
-                        # quota arrodonida es valida després amb els límits exactes.
-                        target_min_qr = (q_min - 0.005 - 1e-12) / q_l
-                        target_max_qr = (q_max + 0.005 + 1e-12) / q_l
-
-                        idx_start = bisect.bisect_left(right_qs, target_min_qr)
-                        idx_end = bisect.bisect_right(right_qs, target_max_qr)
-
-                        for idx in range(idx_start, idx_end):
-                            q_r, p_r, right_choice = right_states[idx]
-                            tot_odd = round(q_l * q_r, 2)
-                            if q_min <= tot_odd <= q_max:
-                                p_comb = p_l * p_r
-                                legs = list(left_choice) + list(right_choice)
-                                if not self.is_valid_combo_legs(legs):
-                                    continue
-
-                                sig = frozenset(l["leg_key"] for l in legs)
-                                cand = {
-                                    "legs": legs,
-                                    "combined_odd": tot_odd,
-                                    "p_dec": p_comb,
-                                    "sig": sig
-                                }
-                                tie_breaker = tuple(sorted(sig))
-
-                                consider_candidate(cand)
-
-        best_c1 = top_candidates[0] if top_candidates else None
-        best_c2 = top_candidates[1] if len(top_candidates) > 1 else None
-        c1_legs = best_c1["legs"] if best_c1 else []
-        c2_legs = best_c2["legs"] if best_c2 else []
+        c1_legs = chosen_pair[0]["legs"] if len(chosen_pair) >= 1 else []
+        c2_legs = chosen_pair[1]["legs"] if len(chosen_pair) >= 2 else []
 
         c1_res = self.calculate_combo_summary(c1_legs, profile_p1)
         c2_res = self.calculate_combo_summary(c2_legs, profile_p2)
@@ -1071,12 +1301,14 @@ class ComboBetEngine:
         is_multi: bool = False,
         global_counts: Optional[Dict[str, int]] = None,
         forbidden_exact: Optional[Set[str]] = None,
-        max_usage: int = 2,
+        max_usage: int = MAX_SELECTION_USAGE_DEFAULT,
         allow_duos: bool = False,
         require_positive_ev: bool = False,
+        diversify: bool = False,
+        relaxed_daily: bool = False,
         **kwargs
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        """Genera exactament les 2 combinades segures de quota 2.00 - 3.00 optimitzant exclusivament probabilitat."""
+        """Genera exactament les 2 combinades segures de quota 2.00 - 3.00 optimitzant probabilitat."""
         prefix = "Mega-Combinada Multi-Lliga" if is_multi else "Combinada"
         return self.find_optimal_category_pair(
             match_markets=match_markets,
@@ -1089,7 +1321,11 @@ class ComboBetEngine:
             min_legs=2,
             is_multi=is_multi,
             require_positive_ev=require_positive_ev,
-            forbidden_exact=forbidden_exact
+            forbidden_exact=forbidden_exact,
+            global_counts=global_counts,
+            max_usage=max_usage,
+            diversify=diversify,
+            relaxed_daily=relaxed_daily,
         )
 
     def find_pair_semi(
@@ -1098,12 +1334,14 @@ class ComboBetEngine:
         is_multi: bool = False,
         global_counts: Optional[Dict[str, int]] = None,
         forbidden_exact: Optional[Set[str]] = None,
-        max_usage: int = 2,
+        max_usage: int = MAX_SELECTION_USAGE_DEFAULT,
         allow_duos: bool = False,
         require_positive_ev: bool = False,
+        diversify: bool = False,
+        relaxed_daily: bool = False,
         **kwargs
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        """Genera exactament les 2 combinades semi-arriscades de quota 9.00 - 11.00 optimitzant exclusivament probabilitat."""
+        """Genera exactament les 2 combinades semi-arriscades de quota 9.00 - 11.00 optimitzant probabilitat."""
         prefix = "Mega-Combinada Multi-Lliga" if is_multi else "Combinada"
         return self.find_optimal_category_pair(
             match_markets=match_markets,
@@ -1116,7 +1354,11 @@ class ComboBetEngine:
             min_legs=2,
             is_multi=is_multi,
             require_positive_ev=require_positive_ev,
-            forbidden_exact=forbidden_exact
+            forbidden_exact=forbidden_exact,
+            global_counts=global_counts,
+            max_usage=max_usage,
+            diversify=diversify,
+            relaxed_daily=relaxed_daily,
         )
 
     def find_pair_risky(
@@ -1125,12 +1367,14 @@ class ComboBetEngine:
         is_multi: bool = False,
         global_counts: Optional[Dict[str, int]] = None,
         forbidden_exact: Optional[Set[str]] = None,
-        max_usage: int = 2,
+        max_usage: int = MAX_SELECTION_USAGE_DEFAULT,
         allow_duos: bool = False,
         require_positive_ev: bool = False,
+        diversify: bool = False,
+        relaxed_daily: bool = False,
         **kwargs
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        """Genera exactament les 2 combinades arriscades de quota 29.00 - 31.00 optimitzant exclusivament probabilitat."""
+        """Genera exactament les 2 combinades arriscades de quota 29.00 - 31.00 optimitzant probabilitat."""
         prefix = "Mega-Combinada Multi-Lliga" if is_multi else "Combinada"
         return self.find_optimal_category_pair(
             match_markets=match_markets,
@@ -1143,7 +1387,11 @@ class ComboBetEngine:
             min_legs=2,
             is_multi=is_multi,
             require_positive_ev=require_positive_ev,
-            forbidden_exact=forbidden_exact
+            forbidden_exact=forbidden_exact,
+            global_counts=global_counts,
+            max_usage=max_usage,
+            diversify=diversify,
+            relaxed_daily=relaxed_daily,
         )
 
     def find_safe_combination(self, predicted_matches: List[Dict[str, Any]], **kwargs) -> Dict[str, Any]:
@@ -1169,14 +1417,18 @@ class ComboBetEngine:
         matches: List[Dict[str, Any]],
         is_multi: bool = False,
         allow_same_match_duo: bool = False,
-        require_positive_ev: bool = False
+        require_positive_ev: bool = False,
+        is_daily: bool = False,
+        max_selection_usage: int = MAX_SELECTION_USAGE_DEFAULT,
     ) -> Dict[str, Any]:
         """
         Genera el paquet oficial de 6 combinades ordinàries:
         - 2 Combinades Segures (cuota 2.00 - 3.00)
         - 2 Combinades Semi-Arriscades (cuota 9.00 - 11.00)
         - 2 Combinades Arriscades (cuota 29.00 - 31.00)
-        Ordenades DINS de cada categoria exclusivament per probabilitat conjunta descendent: #1 >= #2.
+        Ordenades DINS de cada categoria exclusivament per probabilitat conjunta descendent: #1 >= #2,
+        amb diversificació multiplicativa calibrada (sense repetir per guanys marginals i topall suau
+        de 2 usos per selecció a la jornada; relaxat en dies amb <=5 partits).
         """
         diagnostics = {"discarded_prepared": 0, "excluded_matches": []}
         mms = self._extract_all_match_markets(matches or [], diagnostics)
@@ -1245,14 +1497,40 @@ class ComboBetEngine:
                 "unavailable_reasons": dict.fromkeys(("SAFE", "SEMI", "RISKY"), reason),
             }
 
+        relaxed_daily = bool(is_daily and len(mms) <= DAILY_RELAXED_MATCH_THRESHOLD)
+        global_counts: Dict[str, int] = {}
+
+        def _record_usage(combo: Dict[str, Any]) -> None:
+            for leg in combo.get("legs") or []:
+                lk = leg.get("leg_key") or self._get_leg_key(leg)
+                global_counts[lk] = global_counts.get(lk, 0) + 1
+
         # 1. SAFE (2.00 - 3.00)
-        safe_1, safe_2 = self.find_pair_safe(mms, is_multi=is_multi, require_positive_ev=require_positive_ev)
+        safe_1, safe_2 = self.find_pair_safe(
+            mms, is_multi=is_multi, require_positive_ev=require_positive_ev,
+            global_counts=global_counts, max_usage=max_selection_usage,
+            diversify=True, relaxed_daily=relaxed_daily,
+        )
+        for combo in (safe_1, safe_2):
+            _record_usage(combo)
 
         # 2. SEMI (9.00 - 11.00)
-        semi_1, semi_2 = self.find_pair_semi(mms, is_multi=is_multi, require_positive_ev=require_positive_ev)
+        semi_1, semi_2 = self.find_pair_semi(
+            mms, is_multi=is_multi, require_positive_ev=require_positive_ev,
+            global_counts=global_counts, max_usage=max_selection_usage,
+            diversify=True, relaxed_daily=relaxed_daily,
+        )
+        for combo in (semi_1, semi_2):
+            _record_usage(combo)
 
         # 3. RISKY (29.00 - 31.00)
-        risky_1, risky_2 = self.find_pair_risky(mms, is_multi=is_multi, require_positive_ev=require_positive_ev)
+        risky_1, risky_2 = self.find_pair_risky(
+            mms, is_multi=is_multi, require_positive_ev=require_positive_ev,
+            global_counts=global_counts, max_usage=max_selection_usage,
+            diversify=True, relaxed_daily=relaxed_daily,
+        )
+        for combo in (risky_1, risky_2):
+            _record_usage(combo)
 
         safe_list = [c for c in [safe_1, safe_2] if c.get("legs")]
         semi_list = [c for c in [semi_1, semi_2] if c.get("legs")]
@@ -1307,9 +1585,24 @@ class ComboBetEngine:
             "diagnostics": diagnostics,
             "optimization": {
                 "method": "exhaustive_distinct_match_combinations",
-                "objective": "joint_model_probability",
+                "objective": "joint_model_probability_with_repetition_control",
                 "joint_probability_assumption": "independence_between_distinct_matches",
-                "global_optimum_within_candidates": True
+                "global_optimum_within_candidates": True,
+                "diversification": {
+                    "mode": "relaxed_daily" if relaxed_daily else "standard",
+                    "max_selection_usage_soft_cap": max_selection_usage,
+                    "relaxed_daily_threshold": DAILY_RELAXED_MATCH_THRESHOLD,
+                    "same_category_repeat_factor": (
+                        DAILY_RELAXED_SAME_CATEGORY_FACTOR if relaxed_daily else SAME_CATEGORY_REPEAT_FACTOR
+                    ),
+                    "cross_category_repeat_factor": (
+                        DAILY_RELAXED_CROSS_CATEGORY_FACTOR if relaxed_daily else CROSS_CATEGORY_REPEAT_FACTOR
+                    ),
+                    "cap_exceeded_repeat_factor": (
+                        DAILY_RELAXED_CAP_EXCEEDED_FACTOR if relaxed_daily else CAP_EXCEEDED_REPEAT_FACTOR
+                    ),
+                    "max_observed_selection_usage": max(global_counts.values(), default=0),
+                },
             }
         }
 
@@ -1375,7 +1668,9 @@ class ComboBetEngine:
             return suite
 
         is_multi = len(comps) > 1
-        suite = self.generate_full_combos_suite(day_matches, is_multi=is_multi, require_positive_ev=False)
+        suite = self.generate_full_combos_suite(
+            day_matches, is_multi=is_multi, require_positive_ev=False, is_daily=True
+        )
         suite["has_matches"] = True
         suite["matches_count"] = len(day_matches)
 

@@ -92,23 +92,14 @@ class JornadaPredictor:
             home_data = self.db.get_team_rating(home_id)
             away_data = self.db.get_team_rating(away_id)
 
-            # Resolució d'àrbitre
-            if comp_id == "LALIGA":
-                ref_resolution = self.referee_resolver.resolve_referee(
-                    home_name=home_name,
-                    away_name=away_name,
-                    match_code=fix.get("match_code"),
-                    match_date=match_date
-                )
-                ref_data = ref_resolution["ref_data"]
-            else:
-                ref_data = self.db.get_referee("REF_DEFAULT")
-                ref_resolution = {
-                    "id": "REF_DEFAULT",
-                    "name": "Àrbitre Oficial",
-                    "is_generic": True,
-                    "ref_data": ref_data
-                }
+            # Resolució d'àrbitre per a totes les 7 competicions (CTA / PGMOL / Flashscore)
+            ref_resolution = self.referee_resolver.resolve_referee(
+                home_name=home_name,
+                away_name=away_name,
+                match_code=fix.get("match_code"),
+                match_date=match_date
+            )
+            ref_data = ref_resolution.get("ref_data") or self.db.get_referee("REF_DEFAULT")
 
             ref_status_str = f"{ref_resolution['name']}" if not ref_resolution["is_generic"] else "Pendent Oficial (Àrbitre Mitjà Standard)"
             print(f"\n[{idx}/{len(upcoming_fixtures)}] Analitzant: {home_name} vs {away_name} ({match_date})")

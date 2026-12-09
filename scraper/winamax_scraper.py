@@ -220,14 +220,41 @@ def _provider_kickoff_utc(value: Any) -> Optional[datetime]:
 
 def _market_has_required_selections(title: Any, category: Any, outcomes: list[Any], outcome_data: dict[str, Any]) -> bool:
     """Check that recognized detailed markets contain their actual result set."""
+    title_cf = str(title or "").strip().casefold()
     label = " ".join(str(part or "") for part in (category, title)).casefold()
     labels = [str((outcome_data.get(str(oid)) or {}).get("label") or (outcome_data.get(str(oid)) or {}).get("code") or "").strip().casefold() for oid in outcomes]
+    codes = {str((outcome_data.get(str(oid)) or {}).get("code") or "").strip().casefold() for oid in outcomes}
     compact = {re.sub(r"\s+", "", item).replace("-", "") for item in labels}
-    if "doble oportunidad" in label or "double chance" in label:
-        return {"1x", "x2", "12"}.issubset(compact)
-    if "ambos equipos marcan" in label or "both teams to score" in label:
+    if title_cf in {"doble oportunidad", "double chance"} or (
+        ("doble oportunidad" in label or "double chance" in label)
+        and "ambos equipos" not in label
+        and "both teams" not in label
+        and "goles" not in label
+        and "goals" not in label
+    ):
+        if {"1x", "x2", "12"}.issubset(compact) or {"1x", "x2", "12"}.issubset(codes):
+            return True
+        if len(outcomes) == 3 and codes == {"9", "10", "11"}:
+            return True
+        if len(outcomes) == 3:
+            draw_opts = [item for item in labels if "o empate" in item or "or draw" in item]
+            no_draw_opts = [
+                item for item in labels
+                if (" o " in item or " or " in item or "/" in item)
+                and "empate" not in item and "draw" not in item
+            ]
+            return len(draw_opts) == 2 and len(no_draw_opts) == 1
+        return False
+    if title_cf in {"ambos equipos marcan", "¿ambos equipos marcarán?", "ambos equipos marcarán", "both teams to score"} or (
+        ("ambos equipos marcan" in label or "both teams to score" in label)
+        and "doble oportunidad" not in label
+        and "resultado" not in label
+        and "total" not in label
+    ):
         return any(x in compact for x in {"sí", "si", "yes"}) and "no" in compact
-    if any(term in label for term in ("total de goles", "goles por equipo", "total córner", "total de córner", "número total de tarjetas")):
+    if any(term in title_cf or term in label for term in ("total de goles", "total córner", "total de córner", "número total de tarjetas")) and not any(
+        non_ou in title_cf for non_ou in ("par/impar", "multiopción", "multigoles", "exacto", "exact", "y ")
+    ):
         lines: dict[str, set[str]] = {}
         for item in labels:
             normalized = item.replace(",", ".")
@@ -236,7 +263,7 @@ def _market_has_required_selections(title: Any, category: Any, outcomes: list[An
                 side = "over" if match.group(1) in {"más", "over"} else "under"
                 lines.setdefault(match.group(2), set()).add(side)
         return bool(lines) and all(sides == {"over", "under"} for sides in lines.values())
-    if "expulsión" in label or "red card" in label:
+    if title_cf in {"expulsión", "red card"} or ("expulsión" in label or "red card" in label):
         return any(x in compact for x in {"sí", "si", "yes"}) and "no" in compact
     return True
 
@@ -980,7 +1007,8 @@ class WinamaxScraper:
                                                 valid_detail = False
                                                 break
                                         if valid_detail and _market_has_required_selections(
-                                            detailed_bet.get("betTitle"), detailed_bet.get("betCategory"),
+                                            detailed_bet.get("betTitle"),
+                                            detailed_bet.get("betTypeCategory") or detailed_bet.get("betCategory"),
                                             list(detailed_outcomes), outcomes,
                                         ):
                                             verified_detailed_markets += 1
@@ -1902,7 +1930,9 @@ class WinamaxScraper:
                                 break
                         if complete:
                             if _market_has_required_selections(
-                                bet.get("betTitle"), bet.get("betCategory"), list(outcome_ids), outcomes
+                                bet.get("betTitle"),
+                                bet.get("betTypeCategory") or bet.get("betCategory"),
+                                list(outcome_ids), outcomes
                             ):
                                 verified_market_bets[str(bet_id)] = bet
                             else:
@@ -1962,26 +1992,39 @@ class WinamaxScraper:
                         if any(x in b_title_lower for x in ["1ª mitad", "1a mitad", "2ª mitad", "2a mitad", "descanso", "mitad con más goles"]):
                             continue
 
-                        # Doble Oportunitat
-                        if b_title_lower == "doble oportunidad":
+                        # Doble Oportunitat (suportant codis oficials Winamax 9/10/11 i etiquetes de text)
+                        if b_title_lower in ("doble oportunidad", "double chance") or b_info.get("marketId") == 10:
+                            is_reversed = bool(target_match.get("_predictive_home_is_competitor2"))
+                            home_provider = (
+                                target_match.get("competitor2Name", "")
+                                if is_reversed
+                                else target_match.get("competitor1Name", "")
+                            )
                             for oid in out_ids:
                                 o_obj = outcomes.get(str(oid)) or {}
+                                code_raw = str(o_obj.get("code") or "").strip().lower()
                                 lbl = str(o_obj.get("label") or o_obj.get("code") or "").strip()
-                                val = odds.get(str(oid))
-                                if val is not None:
+                                odd_f = _usable_odd(odds.get(str(oid)))
+                                if odd_f is None:
+                                    continue
+                                dc_key = None
+                                if code_raw in ("9", "1x"):
+                                    dc_key = "X2" if (is_reversed and code_raw == "9") else "1X"
+                                elif code_raw in ("10", "12"):
+                                    dc_key = "12"
+                                elif code_raw in ("11", "x2"):
+                                    dc_key = "1X" if (is_reversed and code_raw == "11") else "X2"
+                                else:
                                     lbl_lower = lbl.lower()
-                                    if "o empate" in lbl_lower:
-                                        home_provider = (
-                                            target_match.get("competitor2Name", "")
-                                            if target_match.get("_predictive_home_is_competitor2")
-                                            else target_match.get("competitor1Name", "")
-                                        )
-                                        if normalize(home_provider) in normalize(lbl):
-                                            odds_data["double_chance"]["1X"] = float(val)
+                                    if "o empate" in lbl_lower or "or draw" in lbl_lower:
+                                        if home_provider and normalize(home_provider) in normalize(lbl):
+                                            dc_key = "1X"
                                         else:
-                                            odds_data["double_chance"]["X2"] = float(val)
-                                    elif "o" in lbl_lower and "empate" not in lbl_lower:
-                                        odds_data["double_chance"]["12"] = float(val)
+                                            dc_key = "X2"
+                                    elif (" o " in lbl_lower or " or " in lbl_lower or "/" in lbl_lower) and "empate" not in lbl_lower and "draw" not in lbl_lower:
+                                        dc_key = "12"
+                                if dc_key:
+                                    odds_data["double_chance"][dc_key] = odd_f
 
                         # Total de Gols (Over / Under 1.5, 2.5, 3.5)
                         elif b_cat_lower == "total de goles" and b_title_lower == "número total de goles":
@@ -2044,20 +2087,26 @@ class WinamaxScraper:
                                         odds_data["btts"]["No"] = float(val)
                                         odds_data["btts"]["no"] = float(val)
 
-                        # Targetes
+                        # Targetes (extracció dinàmica de totes les línies .5 del partit complet)
                         elif "tarjeta" in b_cat_lower and b_title_lower == "número total de tarjetas":
                             for oid in out_ids:
                                 o_obj = outcomes.get(str(oid)) or {}
                                 lbl = str(o_obj.get("label") or o_obj.get("code") or "").strip()
-                                val = odds.get(str(oid))
-                                if val is not None:
-                                    lbl_lower = lbl.lower()
-                                    if "más de 4,5" in lbl_lower or "más de 4.5" in lbl_lower:
-                                        odds_data["cards"]["Over 4.5 Targetes"] = float(val)
-                                    elif "menos de 4,5" in lbl_lower or "menos de 4.5" in lbl_lower:
-                                        odds_data["cards"]["Under 4.5 Targetes"] = float(val)
-                                    elif "más de 5,5" in lbl_lower or "más de 5.5" in lbl_lower:
-                                        odds_data["cards"]["Over 5.5 Targetes"] = float(val)
+                                odd_f = _usable_odd(odds.get(str(oid)))
+                                if odd_f is None:
+                                    continue
+                                lbl_clean = lbl.lower().replace(",", ".")
+                                m_t = re.search(r'(m[aá]s|menos|over|under)\s+de\s+(\d+(?:\.\d+)?)', lbl_clean)
+                                if m_t:
+                                    dir_str = m_t.group(1).lower()
+                                    prefix = "Under" if dir_str in ("menos", "under") else "Over"
+                                    t_line = m_t.group(2)
+                                    try:
+                                        t_line_flt = float(t_line)
+                                        if 1.5 <= t_line_flt <= 9.5 and abs((t_line_flt * 2.0) - round(t_line_flt * 2.0)) < 1e-6 and int(round(t_line_flt * 2.0)) % 2 == 1:
+                                            odds_data["cards"][f"{prefix} {t_line} Targetes"] = odd_f
+                                    except ValueError:
+                                        pass
 
                         # Targeta Vermella
                         elif "tarjeta" in b_cat_lower and b_title_lower == "expulsión":

@@ -1213,17 +1213,19 @@ class WebDataExporter:
             is_live_match = (raw_status == "LIVE")
             is_finished = (raw_status == "FINISHED" and h_goals is not None)
 
-            # Comprovar si la data i hora d'inici ja ha passat (partit començat o ja disputat)
+            # Comprovar si la data i hora d'inici ja ha passat (horari Europe/Madrid consistent)
             match_is_past = False
             if match_date and match_date != "Pendent":
                 try:
+                    madrid_tz = ZoneInfo("Europe/Madrid")
+                    now_madrid = datetime.now(madrid_tz)
                     clean_dt = str(match_date).strip()
                     m_dt = None
                     if "." in clean_dt:
-                        m_dt = datetime.strptime(clean_dt[:16], "%d.%m.%Y %H:%M")
+                        m_dt = datetime.strptime(clean_dt[:16], "%d.%m.%Y %H:%M").replace(tzinfo=madrid_tz)
                     elif "-" in clean_dt:
-                        m_dt = datetime.strptime(clean_dt[:16], "%Y-%m-%d %H:%M")
-                    if m_dt and (now - m_dt).total_seconds() > 0:
+                        m_dt = datetime.strptime(clean_dt[:16], "%Y-%m-%d %H:%M").replace(tzinfo=madrid_tz)
+                    if m_dt and (now_madrid - m_dt).total_seconds() > 0:
                         match_is_past = True
                 except Exception:
                     pass
@@ -2151,7 +2153,7 @@ class WebDataExporter:
         if not raw_preds:
             return {"competition_id": competition_id, "jornada": jornada, "has_started": False, "safe": [], "semi": [], "risky": []}
 
-        today = datetime.now().date()
+        today = datetime.now(ZoneInfo("Europe/Madrid")).date()
         match_dates = [
             self._parse_match_date(m.get("date") or m.get("date_time") or (m.get("raw_pred") or {}).get("date"))
             for m in predicted_matches
