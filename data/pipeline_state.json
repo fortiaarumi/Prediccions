@@ -34,54 +34,54 @@
     "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 15
   },
-  "updated_at": "2026-12-15T10:55:58.983762",
+  "updated_at": "2026-12-16T06:42:01.615369",
   "pipeline_status": {
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)",
     "status": "COMPLETED",
-    "last_run_timestamp": "2026-12-15T10:55:58.983692+00:00",
-    "last_success_timestamp": "2026-12-15T10:55:58.983692+00:00",
-    "duration_seconds": 107.56,
+    "last_run_timestamp": "2026-12-16T06:42:01.615272+00:00",
+    "last_success_timestamp": "2026-12-16T06:42:01.615272+00:00",
+    "duration_seconds": 110.5,
     "last_attempt_status": "COMPLETED",
-    "last_attempt_timestamp": "2026-12-15T10:54:11.427912+00:00",
+    "last_attempt_timestamp": "2026-12-16T06:40:11.111072+00:00",
     "last_error": null,
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
         "status": "COMPLETED",
-        "last_success": "2026-12-15T10:55:30.270083+00:00",
-        "details": "Resultats i Elo revisats per a 7 lligues; 5 partits nous ingerits."
+        "last_success": "2026-12-16T06:41:27.411537+00:00",
+        "details": "Resultats i Elo revisats per a 7 lligues; 0 partits nous ingerits."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
         "status": "COMPLETED",
-        "last_success": "2026-12-15T10:55:30.270083+00:00",
-        "details": "Resultats i Elo revisats per a 7 lligues; 5 partits nous ingerits."
+        "last_success": "2026-12-16T06:41:27.411537+00:00",
+        "details": "Resultats i Elo revisats per a 7 lligues; 0 partits nous ingerits."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
         "status": "COMPLETED",
-        "last_success": "2026-12-15T10:55:31.414980+00:00",
+        "last_success": "2026-12-16T06:41:27.428630+00:00",
         "details": "Designacions CTA/PGMOL comprovades per a 7 lligues."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
         "status": "COMPLETED",
-        "last_success": "2026-12-15T10:55:31.415001+00:00",
+        "last_success": "2026-12-16T06:41:27.428646+00:00",
         "details": "Prediccions processades per a 0 lligues amb les quotes disponibles."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
         "status": "COMPLETED",
-        "last_success": "2026-12-15T10:55:45.564083+00:00",
+        "last_success": "2026-12-16T06:41:44.737574+00:00",
         "details": "No hi ha partits programats avui; no es genera cap combinada diària."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-12-15T10:55:58.983667+00:00",
+        "last_success": "2026-12-16T06:42:01.615243+00:00",
         "details": "data.json s'ha exportat i preserva els historials existents."
       }
     }
