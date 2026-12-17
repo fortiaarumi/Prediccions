@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-12-17",
+    "timestamp": "2026-12-17T02:36:25.041853",
+    "title": "Actualització Diària del Model · 17/12/2026",
+    "badge": "Diari (08:00 UTC)",
+    "badge_type": "primary",
+    "items": [
+      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
+      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
+      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
+      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
+      "ℹ️ Sincronització de les darreres dades i mètriques del model."
+    ],
+    "matches": [],
+    "combos_evaluated": [],
+    "combos_generated": [],
+    "referee_updates": []
+  },
+  {
     "date": "2026-12-16",
     "timestamp": "2026-12-16T21:52:23.346046",
     "title": "Actualització Diària del Model · 16/12/2026",
@@ -4916,24 +4934,6 @@
     "date": "2026-11-17",
     "timestamp": "2026-11-17T16:31:42.765861",
     "title": "Actualització Diària del Model · 17/11/2026",
-    "badge": "Diari (08:00 UTC)",
-    "badge_type": "primary",
-    "items": [
-      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
-      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
-      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
-      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
-      "ℹ️ Sincronització de les darreres dades i mètriques del model."
-    ],
-    "matches": [],
-    "combos_evaluated": [],
-    "combos_generated": [],
-    "referee_updates": []
-  },
-  {
-    "date": "2026-11-16",
-    "timestamp": "2026-11-16T16:22:15.666023",
-    "title": "Actualització Diària del Model · 16/11/2026",
     "badge": "Diari (08:00 UTC)",
     "badge_type": "primary",
     "items": [
