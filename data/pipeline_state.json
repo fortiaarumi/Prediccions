@@ -22,7 +22,7 @@
   "BUNDESLIGA": {
     "last_predicted_jornada": 12,
     "last_predicted_date": "2026-12-06",
-    "last_scraped_jornada": 13
+    "last_scraped_jornada": 14
   },
   "LIGUE1": {
     "last_predicted_jornada": 13,
@@ -32,56 +32,56 @@
   "SERIEA": {
     "last_predicted_jornada": 14,
     "last_predicted_date": "2026-12-06",
-    "last_scraped_jornada": 15
+    "last_scraped_jornada": 16
   },
-  "updated_at": "2026-12-20T17:55:01.042728",
+  "updated_at": "2026-12-21T01:25:03.010313",
   "pipeline_status": {
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)",
     "status": "PARTIAL",
-    "last_run_timestamp": "2026-12-20T17:55:01.042671+00:00",
+    "last_run_timestamp": "2026-12-21T01:25:03.010237+00:00",
     "last_success_timestamp": "2026-12-17T13:31:31.383853+00:00",
-    "duration_seconds": 205.81,
+    "duration_seconds": 129.99,
     "last_attempt_status": "PARTIAL",
-    "last_attempt_timestamp": "2026-12-20T17:51:35.235750+00:00",
-    "last_error": "Combinades diàries: 0/6; SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 23 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 23 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 23 partits afectats. Codi de font: missing_matches_key.",
+    "last_attempt_timestamp": "2026-12-21T01:22:53.021043+00:00",
+    "last_error": "Combinades diàries: 0/6; SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 3 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 3 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 3 partits afectats. Codi de font: missing_matches_key.",
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
         "status": "COMPLETED",
-        "last_success": "2026-12-20T17:54:09.021024+00:00",
+        "last_success": "2026-12-21T01:24:34.359850+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 11 partits nous ingerits."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
         "status": "COMPLETED",
-        "last_success": "2026-12-20T17:54:09.021024+00:00",
+        "last_success": "2026-12-21T01:24:34.359850+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 11 partits nous ingerits."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
         "status": "COMPLETED",
-        "last_success": "2026-12-20T17:54:09.037924+00:00",
+        "last_success": "2026-12-21T01:24:34.729508+00:00",
         "details": "Designacions CTA/PGMOL comprovades per a 7 lligues."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
         "status": "COMPLETED",
-        "last_success": "2026-12-20T17:54:09.037939+00:00",
-        "details": "Prediccions processades per a 0 lligues amb les quotes disponibles."
+        "last_success": "2026-12-21T01:24:41.224887+00:00",
+        "details": "Prediccions processades per a 3 lligues amb les quotes disponibles."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
         "status": "PARTIAL",
         "last_success": "2026-12-17T13:31:14.505102+00:00",
-        "details": "Suite del dia: 0/6 combinades; quotes únicament de Winamax. SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 23 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 23 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 23 partits afectats. Codi de font: missing_matches_key."
+        "details": "Suite del dia: 0/6 combinades; quotes únicament de Winamax. SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 3 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 3 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 3 partits afectats. Codi de font: missing_matches_key."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-12-20T17:55:01.042647+00:00",
+        "last_success": "2026-12-21T01:25:03.010209+00:00",
         "details": "data.json s'ha exportat i preserva els historials existents."
       }
     }
