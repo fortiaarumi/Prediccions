@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-12-23",
+    "timestamp": "2026-12-23T02:39:06.388817",
+    "title": "Actualització Diària del Model · 23/12/2026",
+    "badge": "Diari (08:00 UTC)",
+    "badge_type": "primary",
+    "items": [
+      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
+      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
+      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
+      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
+      "ℹ️ Sincronització de les darreres dades i mètriques del model."
+    ],
+    "matches": [],
+    "combos_evaluated": [],
+    "combos_generated": [],
+    "referee_updates": []
+  },
+  {
     "date": "2026-12-22",
     "timestamp": "2026-12-22T14:24:35.246002",
     "title": "Actualització Diària del Model · 22/12/2026",
@@ -5732,80 +5750,6 @@
         "odd": 9.05
       }
     ],
-    "referee_updates": []
-  },
-  {
-    "date": "2026-11-22",
-    "timestamp": "2026-11-22T14:55:51.137013",
-    "title": "Actualització Diària del Model · 22/11/2026",
-    "badge": "Diari (08:00 UTC)",
-    "badge_type": "primary",
-    "items": [
-      "⚽ S'han ingesta resultats oficials i mètriques de 2 partit(s) disputat(s):",
-      "   • [CHAMPIONSHIP J16] Burnley 2 - 2 Blackburn | xG: 0.86-1.69 | Targetes: 7 🟨 | Córners: 6 🚩 | Àrbitre: Smith L.",
-      "   • [SERIEA J12] Juventus 4 - 0 Venezia | xG: 1.84-0.83 | Targetes: 0 🟨 | Córners: 7 🚩 | Àrbitre: Arena A.",
-      "📊 Actualització de Power Rànquings Elo:",
-      "   • Burnley (-2.3 ➔ 1469.8) | Blackburn (+2.3 ➔ 1451.8)",
-      "   • Juventus (+13.2 ➔ 1555.9) | Venezia (-13.2 ➔ 1394.4)",
-      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
-      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada."
-    ],
-    "matches": [
-      {
-        "match_id": "CHAMPIONSHIP_2026-2027_z33K8hun",
-        "competition_id": "CHAMPIONSHIP",
-        "jornada": 16,
-        "home_team": "Burnley",
-        "away_team": "Blackburn",
-        "home_team_id": "BNL",
-        "away_team_id": "BLA",
-        "home_goals": 2,
-        "away_goals": 2,
-        "score": "2 - 2",
-        "home_xg": 0.86,
-        "away_xg": 1.69,
-        "home_yellow_cards": 4,
-        "away_yellow_cards": 3,
-        "home_red_cards": 0,
-        "away_red_cards": 0,
-        "home_corners": 4,
-        "away_corners": 2,
-        "referee": "Smith L.",
-        "elo_change_home": -2.3,
-        "elo_change_away": 2.3,
-        "new_elo_home": 1469.8,
-        "new_elo_away": 1451.8,
-        "date": "22.11.2026 12:00"
-      },
-      {
-        "match_id": "SERIEA_2026-2027_2BrDVUfo",
-        "competition_id": "SERIEA",
-        "jornada": 12,
-        "home_team": "Juventus",
-        "away_team": "Venezia",
-        "home_team_id": "JUV",
-        "away_team_id": "VEN",
-        "home_goals": 4,
-        "away_goals": 0,
-        "score": "4 - 0",
-        "home_xg": 1.84,
-        "away_xg": 0.83,
-        "home_yellow_cards": null,
-        "away_yellow_cards": null,
-        "home_red_cards": 0,
-        "away_red_cards": 0,
-        "home_corners": 5,
-        "away_corners": 2,
-        "referee": "Arena A.",
-        "elo_change_home": 13.2,
-        "elo_change_away": -13.2,
-        "new_elo_home": 1555.9,
-        "new_elo_away": 1394.4,
-        "date": "22.11.2026 11:30"
-      }
-    ],
-    "combos_evaluated": [],
-    "combos_generated": [],
     "referee_updates": []
   }
 ]
