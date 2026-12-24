@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-12-24",
+    "timestamp": "2026-12-24T02:48:38.387303",
+    "title": "Actualització Diària del Model · 24/12/2026",
+    "badge": "Diari (08:00 UTC)",
+    "badge_type": "primary",
+    "items": [
+      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
+      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
+      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
+      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
+      "ℹ️ Sincronització de les darreres dades i mètriques del model."
+    ],
+    "matches": [],
+    "combos_evaluated": [],
+    "combos_generated": [],
+    "referee_updates": []
+  },
+  {
     "date": "2026-12-23",
     "timestamp": "2026-12-23T14:06:18.372587",
     "title": "Actualització Diària del Model · 23/12/2026",
@@ -5706,50 +5724,6 @@
     "matches": [],
     "combos_evaluated": [],
     "combos_generated": [],
-    "referee_updates": []
-  },
-  {
-    "date": "2026-11-23",
-    "timestamp": "2026-11-23T18:39:33.084260",
-    "title": "Actualització Diària del Model · 23/11/2026",
-    "badge": "Diari (08:00 UTC)",
-    "badge_type": "primary",
-    "items": [
-      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
-      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
-      "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
-      "🎯 Generades 4 noves combinades recomanades (Segures, Semi i Arriscades) per a: DAILY.",
-      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
-      "ℹ️ Sincronització de les darreres dades i mètriques del model."
-    ],
-    "matches": [],
-    "combos_evaluated": [],
-    "combos_generated": [
-      {
-        "competition_id": "DAILY",
-        "jornada": 0,
-        "profile": "SAFE_1",
-        "odd": 2.44
-      },
-      {
-        "competition_id": "DAILY",
-        "jornada": 0,
-        "profile": "SAFE_2",
-        "odd": 2.5
-      },
-      {
-        "competition_id": "DAILY",
-        "jornada": 0,
-        "profile": "SEMI_1",
-        "odd": 7.39
-      },
-      {
-        "competition_id": "DAILY",
-        "jornada": 0,
-        "profile": "SEMI_2",
-        "odd": 9.05
-      }
-    ],
     "referee_updates": []
   }
 ]

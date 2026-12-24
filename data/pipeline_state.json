@@ -34,54 +34,54 @@
     "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 16
   },
-  "updated_at": "2026-12-23T14:06:19.319447",
+  "updated_at": "2026-12-24T02:48:39.113243",
   "pipeline_status": {
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)",
     "status": "COMPLETED",
-    "last_run_timestamp": "2026-12-23T14:06:19.319354+00:00",
-    "last_success_timestamp": "2026-12-23T14:06:19.319354+00:00",
-    "duration_seconds": 101.47,
+    "last_run_timestamp": "2026-12-24T02:48:39.113165+00:00",
+    "last_success_timestamp": "2026-12-24T02:48:39.113165+00:00",
+    "duration_seconds": 87.82,
     "last_attempt_status": "COMPLETED",
-    "last_attempt_timestamp": "2026-12-23T14:04:37.847096+00:00",
+    "last_attempt_timestamp": "2026-12-24T02:47:11.297445+00:00",
     "last_error": null,
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
         "status": "COMPLETED",
-        "last_success": "2026-12-23T14:05:47.753783+00:00",
+        "last_success": "2026-12-24T02:48:14.753432+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 0 partits nous ingerits."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
         "status": "COMPLETED",
-        "last_success": "2026-12-23T14:05:47.753783+00:00",
+        "last_success": "2026-12-24T02:48:14.753432+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 0 partits nous ingerits."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
         "status": "COMPLETED",
-        "last_success": "2026-12-23T14:05:47.776384+00:00",
+        "last_success": "2026-12-24T02:48:14.769575+00:00",
         "details": "Designacions CTA/PGMOL comprovades per a 7 lligues."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
         "status": "COMPLETED",
-        "last_success": "2026-12-23T14:05:47.776403+00:00",
+        "last_success": "2026-12-24T02:48:14.769588+00:00",
         "details": "Prediccions processades per a 0 lligues amb les quotes disponibles."
       },
       "combos": {
         "name": "Combinades del dia i multi-lliga",
         "status": "COMPLETED",
-        "last_success": "2026-12-23T14:06:04.149825+00:00",
+        "last_success": "2026-12-24T02:48:26.269225+00:00",
         "details": "No hi ha partits programats avui; no es genera cap combinada diària."
       },
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-12-23T14:06:19.319324+00:00",
+        "last_success": "2026-12-24T02:48:39.113136+00:00",
         "details": "data.json s'ha exportat i preserva els historials existents."
       }
     }
