@@ -34,42 +34,42 @@
     "last_predicted_date": "2026-12-06",
     "last_scraped_jornada": 16
   },
-  "updated_at": "2026-12-26T02:28:43.356794",
+  "updated_at": "2026-12-26T13:31:27.396658",
   "pipeline_status": {
     "workflow_name": "Pipeline Diari Autònom de Prediccions",
     "workflow_file": "daily_pipeline.yml",
     "schedule": "07:23, 14:23 i 23:23 a l'hivern; 08:23, 15:23 i 00:23 a l'estiu (cron UTC: 06:23, 13:23 i 22:23)",
     "status": "PARTIAL",
-    "last_run_timestamp": "2026-12-26T02:28:43.356756+00:00",
+    "last_run_timestamp": "2026-12-26T13:31:27.396557+00:00",
     "last_success_timestamp": "2026-12-25T14:05:56.344509+00:00",
-    "duration_seconds": 120.19,
+    "duration_seconds": 159.97,
     "last_attempt_status": "PARTIAL",
-    "last_attempt_timestamp": "2026-12-26T02:26:43.169740+00:00",
-    "last_error": "Àrbitres: 2 lligues encara esperen designacions oficials. Combinades diàries: 0/6; SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 19 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 19 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 19 partits afectats. Codi de font: missing_matches_key.",
+    "last_attempt_timestamp": "2026-12-26T13:28:47.425747+00:00",
+    "last_error": "Combinades diàries: 0/6; SAFE: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 19 partits afectats. Codi de font: missing_matches_key.; SEMI: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 19 partits afectats. Codi de font: missing_matches_key.; RISKY: No hi ha quotes verificades perquè la font de Winamax no ha lliurat una captura utilitzable. 19 partits afectats. Codi de font: missing_matches_key.",
     "runner_env": "GitHub Actions (ubuntu-latest)",
     "tasks": {
       "results_and_scores": {
         "name": "Resultats i marcadors (Flashscore)",
         "status": "COMPLETED",
-        "last_success": "2026-12-26T02:28:04.749303+00:00",
+        "last_success": "2026-12-26T13:30:37.561960+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 0 partits nous ingerits."
       },
       "elo_and_stats": {
         "name": "Elo ratings i estadístiques",
         "status": "COMPLETED",
-        "last_success": "2026-12-26T02:28:04.749303+00:00",
+        "last_success": "2026-12-26T13:30:37.561960+00:00",
         "details": "Resultats i Elo revisats per a 7 lligues; 0 partits nous ingerits."
       },
       "referee_designations": {
         "name": "Designacions arbitrals (CTA / PGMOL)",
-        "status": "PARTIAL",
-        "last_success": "2026-12-25T14:05:33.741164+00:00",
-        "details": "Designacions comprovades per a 7 lligues; 2 pendents de publicació oficial."
+        "status": "COMPLETED",
+        "last_success": "2026-12-26T13:30:37.580751+00:00",
+        "details": "Designacions CTA/PGMOL comprovades per a 7 lligues."
       },
       "predictions": {
         "name": "Prediccions Poisson GLM i Valor (+EV)",
         "status": "COMPLETED",
-        "last_success": "2026-12-26T02:28:09.565717+00:00",
+        "last_success": "2026-12-26T13:30:37.580772+00:00",
         "details": "Prediccions processades per a 0 lligues amb les quotes disponibles."
       },
       "combos": {
@@ -81,7 +81,7 @@
       "web_export": {
         "name": "Exportació web (data.json)",
         "status": "COMPLETED",
-        "last_success": "2026-12-26T02:28:43.356743+00:00",
+        "last_success": "2026-12-26T13:31:27.396526+00:00",
         "details": "data.json s'ha exportat i preserva els historials existents."
       }
     }
