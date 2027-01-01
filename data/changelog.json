@@ -1,18 +1,46 @@
 [
   {
     "date": "2027-01-01",
-    "timestamp": "2027-01-01T02:56:41.580905",
+    "timestamp": "2027-01-01T15:12:36.102358",
     "title": "Actualització Diària del Model · 01/01/2027",
     "badge": "Diari (08:00 UTC)",
     "badge_type": "primary",
     "items": [
-      "⚽ Partits: Cap partit oficial disputat en les darreres 24h a les lligues en seguiment.",
-      "📊 Power Rànquings: Elos de tots els equips intactes i calibrats segons la darrera jornada.",
+      "⚽ S'han ingesta resultats oficials i mètriques de 1 partit(s) disputat(s):",
+      "   • [CHAMPIONSHIP J25] Millwall 2 - 0 Wolves | xG: 1.49-0.80 | Targetes: 9 🟨 | Córners: 12 🚩 | Àrbitre: England D.",
+      "📊 Actualització de Power Rànquings Elo:",
+      "   • Millwall (+22.2 ➔ 1495.9) | Wolves (-22.2 ➔ 1595.8)",
       "⏳ Combinades en curs: Les seleccions de les combinades pendents segueixen actives a l'espera dels propers partits.",
-      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada.",
-      "ℹ️ Sincronització de les darreres dades i mètriques del model."
+      "⚖️ Designacions Arbitrals: S'han verificat les designacions oficials del CTA i PGMOL per a la propera jornada."
     ],
-    "matches": [],
+    "matches": [
+      {
+        "match_id": "CHAMPIONSHIP_2026-2027_GWy1gqYj",
+        "competition_id": "CHAMPIONSHIP",
+        "jornada": 25,
+        "home_team": "Millwall",
+        "away_team": "Wolves",
+        "home_team_id": "MIL",
+        "away_team_id": "WOL",
+        "home_goals": 2,
+        "away_goals": 0,
+        "score": "2 - 0",
+        "home_xg": 1.49,
+        "away_xg": 0.8,
+        "home_yellow_cards": 6,
+        "away_yellow_cards": 3,
+        "home_red_cards": 0,
+        "away_red_cards": 0,
+        "home_corners": 3,
+        "away_corners": 9,
+        "referee": "England D.",
+        "elo_change_home": 22.2,
+        "elo_change_away": -22.2,
+        "new_elo_home": 1495.9,
+        "new_elo_away": 1595.8,
+        "date": "01.01.2027 12:30"
+      }
+    ],
     "combos_evaluated": [],
     "combos_generated": [],
     "referee_updates": []
